@@ -3,7 +3,7 @@
 - **Fork HEAD 基準**：已合入 upstream `v1.7.0`（`d4f71ec`，2026-08-06）
 - **現況目標**：穩定版 `upstream/v1.8.1`（`1679d3d`，2026-09-22 打 tag，Release 頁 2026-09-26 發佈）；使用者指定加看 beta `upstream/v1.9.0-beta.2`（`1f85493`，2026-09-26），見最後一段
 - **Tag 命名**：上游 tag 在本機一律抓成 `upstream/<tag>`（`remote.upstream.fetch` 加了 `+refs/tags/*:refs/tags/upstream/*`、`tagOpt --no-tags`）。沒有前綴的 `v1.9.x` 是 **fork 自己**的 release。本表寫的版本號（v1.7.1、v1.8.0…）都指上游
-- **對齊方式**：挑功能移植，禁止整包 merge（見 `.cursor/rules/upstream-sync.mdc`）
+- **對齊方式**：挑功能移植，禁止整包 merge（見 `.claude/skills/upstream-sync/SKILL.md`）
 - 2026-09-27 fetch：相對 `upstream/v1.8.1` 超前 789、落後 100 commit；`upstream/main` 停在 `v1.9.0-beta.2`（比 v1.8.1 多 7 commit）
 
 狀態：`已追上` / `未合` / `跳過` / `進行中`
@@ -16,7 +16,7 @@
 | ★★ | 值得要：實用，但要手移，或會碰到熱檔 |
 | ★ | 低優先或預設跳過：跟 fork 核心纏太深、或本 fork 用不到 |
 
-熱檔：`OBSService.cs`、`video.tsx`、`MessageService.cs`、`ContentService.cs`、`ContentCard.tsx`、`Program.cs`（fork 拆出去的部分對照見 `.cursor/rules/upstream-sync.mdc`）
+熱檔：`OBSService.cs`、`video.tsx`、`MessageService.cs`、`ContentService.cs`、`ContentCard.tsx`、`Program.cs`（fork 拆出去的部分對照見 `.claude/skills/upstream-sync/SKILL.md`）
 
 **Release 欄**：對應 GitHub 穩定 Release 頁的描述（繁中，保留官方分類）。沒出現在穩定 Release 的寫 `Release 未列`，不要用 commit 主旨冒充。beta 段落用 beta Release 頁，並標（beta）。
 

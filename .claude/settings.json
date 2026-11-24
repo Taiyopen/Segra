@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git add -A *)",
+      "Bash(git add --all *)",
+      "Bash(git add . *)",
+      "Bash(git commit -a *)",
+      "Bash(git commit -am *)",
+      "PowerShell(git add -A *)",
+      "PowerShell(git add --all *)",
+      "PowerShell(git add . *)",
+      "PowerShell(git commit -a *)",
+      "PowerShell(git commit -am *)"
+    ],
+    "ask": [
+      "Bash(git stash *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(git checkout -- *)",
+      "PowerShell(git stash *)",
+      "PowerShell(git reset --hard *)",
+      "PowerShell(git clean *)",
+      "PowerShell(git checkout -- *)"
+    ]
+  }
+}

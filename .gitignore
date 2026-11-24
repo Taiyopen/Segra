@@ -377,3 +377,7 @@ Obs/*linux.tar.gz
 
 # Packed Stream Deck plugin (its bin/, logs/ and node_modules/ are already ignored above)
 /StreamDeck/dist/
+
+# Claude Code personal files (not shared)
+.claude/settings.local.json
+CLAUDE.local.md
