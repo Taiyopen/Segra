@@ -105,7 +105,7 @@ namespace Segra.Backend.Recorder
             public EventHandler<ReplaySavedEventArgs>? ReplaySavedHandler;
             public EventHandler<OutputStoppedEventArgs>? BufferStoppedHandler;
             public EventHandler<OutputStoppedEventArgs>? SessionStoppedHandler;
-            /// <summary>Secondary canvas for slot 1+; slot 0 uses the main canvas.</summary>
+            /// <summary>Dedicated canvas (see <see cref="RecordingSlots.UsesDedicatedCanvas"/>); null when recording from the main canvas.</summary>
             public Canvas? RecordingCanvas;
             public EffectiveRecordingSettings? EffectiveSettings;
             // Global audio settings as they were when this slot started; settings changed mid-recording apply to the next one
@@ -120,6 +120,8 @@ namespace Segra.Backend.Recorder
         private static readonly uint?[] _capturedWindowHeightBySlot = new uint?[MaxSessionSlots];
         private static readonly SessionPipeline[] _pipelines = [new SessionPipeline(), new SessionPipeline()];
         private static SessionPipeline Pipeline(int slot) => _pipelines[slot];
+
+        internal static bool HasDedicatedCanvas(int slot) => Pipeline(slot).RecordingCanvas != null;
 
         /// <summary>OBS source/encoder names must be globally unique across dual slots.</summary>
         private static string ObsName(int slot, string name) => $"s{slot}_{name}";
@@ -2042,16 +2044,14 @@ namespace Segra.Backend.Recorder
 
         private static void CreateRecordingScene(int slot, SessionPipeline pl, uint? canvasWidth = null, uint? canvasHeight = null)
         {
-            if (slot == 0)
+            if (!canvasWidth.HasValue || !canvasHeight.HasValue)
             {
                 pl.MainScene = new Scene($"Recording Scene {slot}");
                 Log.Information("Created recording scene on main canvas (slot {Slot})", slot);
                 return;
             }
 
-            var (width, height) = EnsureEvenDimensions(
-                canvasWidth ?? _currentBaseWidth,
-                canvasHeight ?? _currentBaseHeight);
+            var (width, height) = EnsureEvenDimensions(canvasWidth.Value, canvasHeight.Value);
 
             pl.RecordingCanvas = Canvas.Create(
                 ObsName(slot, "Recording Canvas"),

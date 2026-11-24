@@ -4,6 +4,7 @@ using ObsKit.NET.Native.Types;
 using ObsKit.NET.Outputs;
 using ObsKit.NET.Sources;
 using Segra.Backend.App;
+using Segra.Backend.Core;
 using Segra.Backend.Core.Models;
 using Segra.Backend.Games;
 using Segra.Backend.Shared;
@@ -153,21 +154,23 @@ namespace Segra.Backend.Recorder
                 pl.EnableSeparateAudioTracks = Settings.Instance.EnableSeparateAudioTracks;
                 pl.UnexpectedStopHandled = 0;
                 bool anotherSlotActive = IsAnotherSlotRecording(slot);
-                bool usesDedicatedCanvas = slot >= 1;
+                bool usesDedicatedCanvas = RecordingSlots.UsesDedicatedCanvas(slot, anotherSlotActive);
                 uint? dedicatedCanvasWidth = null;
                 uint? dedicatedCanvasHeight = null;
 
-                // OBS video settings are global; slot 1+ uses a dedicated canvas and must not touch global video.
+                // OBS video settings are global; a slot on a dedicated canvas must not touch global video, and needs
+                // its dimensions before the canvas is created.
                 // Slot 0 HDR + ResetVideoSettings runs below once HDR is decided.
-                if (slot == 0 && anotherSlotActive)
-                    Log.Information("Skipping global video settings change for slot {Slot}: another slot is already recording", slot);
-                else if (slot != 0)
+                if (usesDedicatedCanvas)
+                {
                     Log.Information("Skipping global video settings change for slot {Slot}: uses dedicated canvas", slot);
 
-                // Secondary slots always resolve game dimensions before creating their canvas.
-                if (!startManually && usesDedicatedCanvas)
-                {
-                    if (!WindowUtils.GetWindowDimensionsByPreRecordingExeOrPid(out uint windowWidth, out uint windowHeight, slot))
+                    uint windowWidth, windowHeight;
+                    if (startManually)
+                    {
+                        SettingsService.GetPrimaryMonitorResolution(out windowWidth, out windowHeight);
+                    }
+                    else if (!WindowUtils.GetWindowDimensionsByPreRecordingExeOrPid(out windowWidth, out windowHeight, slot))
                     {
                         CleanupPartialSlot(slot);
                         return false;
@@ -194,8 +197,8 @@ namespace Segra.Backend.Recorder
                 if (!AddCaptureSources(slot, pl, eff, fileName, startManually, anotherSlotActive, usesDedicatedCanvas, dedicatedCanvasWidth, dedicatedCanvasHeight, alwaysOn))
                     return false;
 
-                // Only slot 0 drives the main program mix. Additional slots record from their own canvas.
-                if (slot == 0)
+                // Only the main canvas drives the main program mix. Other slots record from their own canvas.
+                if (!usesDedicatedCanvas)
                     Obs.SetOutputSource(0, pl.MainScene);
 
                 string encoderId = eff.Codec!.InternalEncoderId;
@@ -353,7 +356,10 @@ namespace Segra.Backend.Recorder
                 Log.Information(alwaysOn ? "Always-on replay buffer - using display capture" : "Manual recording started - using display capture");
                 // The always-on buffer restarts often; a missing display shouldn't raise a modal each time
                 AddMonitorCapture(slot, warnIfNotFound: !alwaysOn);
-                pl.DisplayItem?.SetBounds(ObsBoundsType.ScaleInner, _currentBaseWidth, _currentBaseHeight).SetPosition(0, 0);
+                pl.DisplayItem?.SetBounds(
+                    ObsBoundsType.ScaleInner,
+                    dedicatedCanvasWidth ?? _currentBaseWidth,
+                    dedicatedCanvasHeight ?? _currentBaseHeight).SetPosition(0, 0);
                 return true;
             }
 
@@ -429,16 +435,6 @@ namespace Segra.Backend.Recorder
                         slot, windowWidth, windowHeight);
                     pl.GameCaptureItem?.SetBounds(ObsBoundsType.ScaleInner, windowWidth, windowHeight).SetPosition(0, 0);
                     pl.DisplayItem?.SetBounds(ObsBoundsType.ScaleInner, windowWidth, windowHeight).SetPosition(0, 0);
-                }
-                else
-                {
-                    uint fitWidth = _currentBaseWidth > 0 ? _currentBaseWidth : windowWidth;
-                    uint fitHeight = _currentBaseHeight > 0 ? _currentBaseHeight : windowHeight;
-                    Log.Information(
-                        "Fitting slot {Slot} onto existing canvas {CanvasW}x{CanvasH} (game window {Width}x{Height})",
-                        slot, fitWidth, fitHeight, windowWidth, windowHeight);
-                    pl.GameCaptureItem?.SetBounds(ObsBoundsType.ScaleInner, fitWidth, fitHeight).SetPosition(0, 0);
-                    pl.DisplayItem?.SetBounds(ObsBoundsType.ScaleInner, fitWidth, fitHeight).SetPosition(0, 0);
                 }
             }
             else

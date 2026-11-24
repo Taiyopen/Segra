@@ -12,7 +12,7 @@ namespace Segra.Backend.Recorder
 {
     /// <summary>
     /// Streams low-resolution JPEG previews per recording slot to the frontend while recording.
-    /// Slot 0 uses the main OBS canvas; additional slots use periodic game/display screenshots.
+    /// Slot 0 uses the main OBS canvas; slots on a dedicated canvas use periodic game/display screenshots.
     /// </summary>
     public static class RecordingPreviewService
     {
@@ -27,6 +27,7 @@ namespace Segra.Backend.Recorder
         private static RawVideoSubscription? _mainCanvasSubscription;
         private static CancellationTokenSource? _screenshotLoopCts;
         private static uint _recordingFps;
+        private static bool _slot0UsesMainCanvas;
         private static bool _enabled;
         private static int _isEncodingMainCanvas;
         // The JPEG preview uses System.Drawing/GDI+, which needs libgdiplus on Linux. Resolve it
@@ -50,6 +51,8 @@ namespace Segra.Backend.Recorder
 
         public static bool IsEnabled => _enabled;
 
+        private static bool UsesScreenshots(int slot) => slot != 0 || !_slot0UsesMainCanvas;
+
         public static byte[]? TryGetLatestJpegFrame(int slot = 0)
         {
             lock (_lock)
@@ -65,6 +68,8 @@ namespace Segra.Backend.Recorder
             lock (_lock)
             {
                 _recordingFps = recordingFps;
+                if (slot == 0)
+                    _slot0UsesMainCanvas = !OBSService.HasDedicatedCanvas(slot);
                 _activeSlots.Add(slot);
                 if (_activeSlots.Count == 1)
                     _enabled = StartPreviewLocked();
@@ -145,7 +150,7 @@ namespace Segra.Backend.Recorder
 
         private static void EnsureMainCanvasSubscriptionLocked()
         {
-            if (_mainCanvasSubscription != null || !_activeSlots.Contains(0))
+            if (_mainCanvasSubscription != null || !_activeSlots.Contains(0) || UsesScreenshots(0))
                 return;
 
             uint divisor = _recordingFps == 0 ? 1u : Math.Max(1u, _recordingFps / (uint)TargetFps);
@@ -188,7 +193,7 @@ namespace Segra.Backend.Recorder
 
         private static void EnsureScreenshotLoopRunningLocked()
         {
-            bool needsScreenshotLoop = _activeSlots.Any(s => s != 0);
+            bool needsScreenshotLoop = _activeSlots.Any(UsesScreenshots);
             if (!needsScreenshotLoop)
             {
                 _screenshotLoopCts?.Cancel();
@@ -224,7 +229,7 @@ namespace Segra.Backend.Recorder
                 int[] slots;
                 lock (_lock)
                 {
-                    slots = _activeSlots.Where(s => s != 0).ToArray();
+                    slots = _activeSlots.Where(UsesScreenshots).ToArray();
                 }
 
                 foreach (int slot in slots)
