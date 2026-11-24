@@ -104,18 +104,32 @@ namespace Segra.Backend.Games
             Log.Information("Starting process monitoring...");
             InitializeDriveMappings();
 
-            processStartWatcher = new ManagementEventWatcher(new WqlEventQuery("SELECT * FROM __InstanceCreationEvent WITHIN 1 WHERE TargetInstance isa \"Win32_Process\""));
-            processStartWatcher.EventArrived += OnProcessStarted;
-            processStartWatcher.Start();
-
-            processStopWatcher = new ManagementEventWatcher(new WqlEventQuery("SELECT * FROM __InstanceDeletionEvent WITHIN 1 WHERE TargetInstance isa \"Win32_Process\""));
-            processStopWatcher.EventArrived += OnProcessStopped;
-            processStopWatcher.Start();
-
-            // Start periodic process scanning for games that might not trigger foreground events
+            // Start periodic process scanning for games that might not trigger foreground events.
+            // It also stops recordings whose process exited when WMI is unavailable, so it must not depend on the watchers below.
             _processCheckTimer = new System.Threading.Timer(_ => CheckForGames(), null, 10000, 10000);
+            Log.Information("Process check timer is now active.");
 
-            Log.Information("WMI watchers and process check timer are now active.");
+            processStartWatcher = StartProcessWatcher("__InstanceCreationEvent", OnProcessStarted);
+            processStopWatcher = StartProcessWatcher("__InstanceDeletionEvent", OnProcessStopped);
+        }
+
+        // Start() throws when the user's WMI polling quota is exceeded, which happens with many running processes
+        private static ManagementEventWatcher? StartProcessWatcher(string eventClass, EventArrivedEventHandler handler)
+        {
+            var watcher = new ManagementEventWatcher(new WqlEventQuery($"SELECT * FROM {eventClass} WITHIN 1 WHERE TargetInstance isa \"Win32_Process\""));
+            try
+            {
+                watcher.EventArrived += handler;
+                watcher.Start();
+                Log.Information($"WMI watcher for {eventClass} is now active.");
+                return watcher;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"WMI watcher for {eventClass} failed to start, relying on the process check timer: {ex.Message}");
+                watcher.Dispose();
+                return null;
+            }
         }
 
         private static void OnProcessStarted(object sender, EventArrivedEventArgs e)
@@ -342,7 +356,7 @@ namespace Segra.Backend.Games
 
                 OBSService.OnVoiceChatAppStarted(exePath);
 
-                if (GameUtils.IsGameExePath(exePath))
+                if (GameUtils.IsGameExePath(exePath) && !IsAntiCheatLauncher(exePath))
                 {
                     for (int i = 0; i < RecordingSlots.Max; i++)
                     {
@@ -449,6 +463,12 @@ namespace Segra.Backend.Games
             if (AppState.Instance.GetFreeSlot() == null) return false;
             if (IsExeAlreadyTracked(exePath)) return false;
 
+            if (IsAntiCheatLauncher(exePath))
+            {
+                Log.Information($"Skipping anticheat launcher {exePath}, waiting for the game itself");
+                return false;
+            }
+
             // Normalize path for consistent comparison
             string normalizedExePath = exePath.Replace("\\", "/");
 
@@ -527,6 +547,13 @@ namespace Segra.Backend.Games
 
             return false;
         }
+
+        /// <summary>
+        /// Easy Anti-Cheat's bootstrapper. games.json lists it as a game executable for some titles (e.g. VRChat), but it
+        /// only shows a splash screen before starting the real game, which is then detected on its own.
+        /// </summary>
+        internal static bool IsAntiCheatLauncher(string exePath) =>
+            string.Equals(Path.GetFileName(exePath), "start_protected_game.exe", StringComparison.OrdinalIgnoreCase);
 
         private static bool ContainsBlacklistedTextInFilePath(string exePath)
         {
