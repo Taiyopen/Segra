@@ -1595,6 +1595,17 @@ namespace Segra.Backend.Recorder
                 Log.Information("Monitor selection changed but no active display capture to update; it will apply on the next recording.");
         }
 
+        private static (uint Width, uint Height)? GetSelectedDisplaySize()
+        {
+            var displays = AppState.Instance.Displays;
+            int index = ResolveSelectedMonitorIndex(warnIfNotFound: false);
+            if (displays == null || index >= displays.Count)
+                return null;
+
+            var display = displays[index];
+            return display.Width > 0 && display.Height > 0 ? ((uint)display.Width, (uint)display.Height) : null;
+        }
+
         private static int ResolveSelectedMonitorIndex(bool warnIfNotFound)
         {
             if (Settings.Instance.SelectedDisplay == null)

@@ -176,7 +176,10 @@ namespace Segra.Backend.Recorder
                     uint windowWidth, windowHeight;
                     if (startManually)
                     {
-                        SettingsService.GetPrimaryMonitorResolution(out windowWidth, out windowHeight);
+                        if (GetSelectedDisplaySize() is { } selectedSize)
+                            (windowWidth, windowHeight) = selectedSize;
+                        else
+                            SettingsService.GetPrimaryMonitorResolution(out windowWidth, out windowHeight);
                     }
                     else if (!WindowUtils.GetWindowDimensionsByPreRecordingExeOrPid(out windowWidth, out windowHeight, slot))
                     {
@@ -196,7 +199,9 @@ namespace Segra.Backend.Recorder
                 if (slot == 0 && !anotherSlotActive)
                 {
                     DecideHdrForGlobalCanvas(eff, startManually);
-                    ResetVideoSettings(out _, customFps: (uint)eff.FrameRate, customResolution: eff.Resolution);
+                    var displaySize = startManually ? GetSelectedDisplaySize() : null;
+                    ResetVideoSettings(out _, customFps: (uint)eff.FrameRate, customOutputWidth: displaySize?.Width,
+                        customOutputHeight: displaySize?.Height, customResolution: eff.Resolution);
                 }
 
                 CreateRecordingScene(slot, pl, dedicatedCanvasWidth, dedicatedCanvasHeight);
