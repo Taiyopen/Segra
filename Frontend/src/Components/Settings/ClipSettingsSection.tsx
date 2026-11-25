@@ -67,7 +67,7 @@ function obsCodecToClipSettings(
       clipCodec !== 'av1' &&
       ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'].includes(currentPreset)
     ) {
-      updates.clipPreset = 'hq' as ClipPreset;
+      updates.clipPreset = 'medium' as ClipPreset;
     }
   }
 

@@ -148,9 +148,36 @@ internal static class MigrationService
             new("0010_rename_titled_content_files", Apply_0010_RenameTitledContentFiles),
             new("0011_whitelist_blacklist_to_games", Apply_0011_WhitelistBlacklistToGames),
             new("0012_backfill_custom_game_icons", Apply_0012_BackfillCustomGameIcons),
-            // 0013–0020 are upstream migrations the fork hasn't ported; ids below match upstream's
+            // 0013–0019 are upstream migrations the fork hasn't ported; ids below match upstream's
+            new("0020_remove_legacy_nvenc_presets", Apply_0020_RemoveLegacyNvencPresets),
             new("0021_non_deprecated_nvenc_ids", Apply_0021_NonDeprecatedNvencIds)
         ];
+    }
+
+    // Migration 0020: FFmpeg removed the legacy NVENC presets (hp, hq, ll, ...), so clips with them fail to encode.
+    private static void Apply_0020_RemoveLegacyNvencPresets()
+    {
+        try
+        {
+            var settings = Settings.Instance;
+            string? replacement = settings.ClipPreset switch
+            {
+                "hq" or "bd" or "llhq" => "slow",
+                "hp" or "ll" or "llhp" or "losslesshp" => "fast",
+                "lossless" => "medium",
+                _ => null
+            };
+            if (replacement == null) return;
+
+            Log.Information($"ClipPreset changed from '{settings.ClipPreset}' to '{replacement}' (legacy NVENC preset)");
+            settings.ClipPreset = replacement;
+            SettingsService.SaveSettings();
+            _ = MessageService.SendSettingsToFrontend("Migrated legacy NVENC clip preset");
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to migrate legacy NVENC clip preset");
+        }
     }
 
     // Migration 0021: The jim_* NVENC ids are deprecated aliases of the obs_nvenc_*_tex encoders, which Segra now uses.
