@@ -47,9 +47,9 @@
 
 | 組 | 內容 | 建議 |
 |---|---|---|
-| ObsKit.NET 升級 | 2026-11-25 已升到 `1.7.0`（`8a8ecfc`，`sync/v1.9.8-5-obs`），一次跳過上游中間的 1.5.7／1.6.0／1.6.1。對 fork 是純新增，只拿掉 fork 沒用到的 `MfAac` 音訊編碼器型別 | 顯卡重建（`d82d1fa`）現在可以做了（還要它的 `RecorderHealthService`）。升級後還沒在 Windows 上 smoke 雙槽／PiP／VVMW，併進 main 前要做 |
+| ObsKit.NET 升級 | 2026-11-25 已升到 `1.7.0`（`8a8ecfc`，`sync/v1.9.8-5-obs`），一次跳過上游中間的 1.5.7／1.6.0／1.6.1。對 fork 是純新增，只拿掉 fork 沒用到的 `MfAac` 音訊編碼器型別 | 顯卡重建（`d82d1fa`）現在可以做了（還要它的 `RecorderHealthService`）。2026-11-25 使用者要求直接併入 main，沒先 smoke 雙槽／PiP／VVMW；之後用到時有問題要回頭查這裡 |
 | 「hook 失敗改 window capture」家族 | `d111c2a`（v1.8.0 ★★★）改掉遊戲音訊來源與語音靜音切換 | 做了它之後，`6773ffc`（語音 mute race）、`4277bf5`（遊戲音訊 setup race）就不用搬；beta 的「OBS Studio 讓出 hook」也要它才有意義 |
-| OBS 內建包家族 | 上游已換到 **OBS 33.0.0**（`96766be`，模組改放 `core/<module>/`），`32.2.2-segra` 改名回 `32.2.2`；33.0.1 加了又拿掉（`e0851d7` `65866a3`）。依程式看，App 是照 `segra.tv/api/obs/versions` 的清單從上游 repo 下載 OBS 包（`OBSService.CheckIfExistsOrDownloadAsync`），**不讀 fork 的 `Obs/` 資料夾**，所以 zip 本身不用搬 | 2026-11-25 相容性改動都在 `sync/v1.9.8-5-obs`：`core/` 模組路徑（`8a8ecfc`）、新 NVENC id＋migration 0021（`a5ce4aa`）、FFmpeg 9 不認的 NVENC 剪輯 preset＋migration 0020（`e081ce9`）、QSV（`7644913`）。fork 的版本號是 1.10.x，比上游高，segra.tv 清單對它跟對上游 v1.9.8 一樣，所以新裝或換版時很可能直接拿到 OBS 33：這批沒併進 main 前，新裝的 fork 可能載不到 OBS 模組 |
+| OBS 內建包家族 | 上游已換到 **OBS 33.0.0**（`96766be`，模組改放 `core/<module>/`），`32.2.2-segra` 改名回 `32.2.2`；33.0.1 加了又拿掉（`e0851d7` `65866a3`）。依程式看，App 是照 `segra.tv/api/obs/versions` 的清單從上游 repo 下載 OBS 包（`OBSService.CheckIfExistsOrDownloadAsync`），**不讀 fork 的 `Obs/` 資料夾**，所以 zip 本身不用搬 | 2026-11-25 相容性改動都在 `sync/v1.9.8-5-obs`：`core/` 模組路徑（`8a8ecfc`）、新 NVENC id＋migration 0021（`a5ce4aa`）、FFmpeg 9 不認的 NVENC 剪輯 preset＋migration 0020（`e081ce9`）、QSV（`7644913`）。fork 的版本號是 1.10.x，比上游高，segra.tv 清單對它跟對上游 v1.9.8 一樣，所以新裝或換版時很可能直接拿到 OBS 33；2026-11-25 併入 main 後才載得到它的模組 |
 | 前端舊設定蓋回後端 | fork `f4c7870` 起，前端送來的每個設定都會套用 | `lastWindowState` 要列為後端專屬（`e6bab8c`）、遊戲整合開關不要再送整份設定（v1.8.1 小修）。這兩個不先修，資料夾回退、編碼器回退這類「後端自己改設定」的功能都可能被前端舊值蓋回。**另外：** fork 的 `updateSettings`（`SettingsContext.tsx:70`～`:91`）每次都送**整份設定**，只要有一個視窗（例如 PiP 窗）手上的設定是舊的，改任何一項都可能把別的設定蓋回舊值。短期：PiP 上的操作一律走專用訊息，不用 `updateSettings`；長期：把 `updateSettings` 改成只送有變的欄位（可另開一項） |
 | content id 專案 | `eeb6df1` `c15d3b0` | 上游之後很多媒體改動都建在它上面（例如 `260b538` 的自動高光）。fork 還用檔名，搬那些改動時要換回檔名寫法 |
 | 熱鍵檔名對照 | 上游 `1137f29` 把 keybind 改名 hotkey（fork 未合）：上游 `HotkeyCaptureService.cs` = fork `KeybindCaptureService.cs`；上游 `HotkeysSection.tsx` = fork `KeybindingsSection.tsx` | 上游改到這兩個檔時，到 fork 的舊檔名找 |
@@ -311,7 +311,7 @@
 
 2026-11-24 fetch 後納入。含穩定 `v1.9.0`～`v1.9.8`。建議順序：先 ★★★，再 ★★；★ 預設不動。同一列的 commit 要當**一組**合，不要拆開。
 
-2026-11-25：使用者要求「★★★、★★ 全做，加指定的幾項 ★」。標 `已追上` 的列都在疊在一起的分支上（`sync/v1.9.8-1-core` → `sync/v1.9.8-2-features` → `sync/v1.9.8-3-integrations` → `sync/v1.9.8-4-ui` → `sync/v1.9.8-5-obs` → `sync/v1.9.8-6-hdr`，依序以前一條為底），**還沒併入 `main`**，也還沒在 Windows 上建置測試。
+2026-11-25：使用者要求「★★★、★★ 全做，加指定的幾項 ★」。標 `已追上` 的列都在疊在一起的分支上（`sync/v1.9.8-1-core` → `sync/v1.9.8-2-features` → `sync/v1.9.8-3-integrations` → `sync/v1.9.8-4-ui` → `sync/v1.9.8-5-obs` → `sync/v1.9.8-6-hdr`，依序以前一條為底）。2026-11-25 22:20 依使用者要求直接 fast-forward 併入 `main`：Windows 上 `build-local.ps1` 與 `dotnet test`（55 個）通過，但沒先實機 smoke。
 
 ### ★★★ 優先
 
