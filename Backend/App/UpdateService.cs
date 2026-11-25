@@ -207,6 +207,30 @@ namespace Segra.Backend.App
             }
         }
 
+        /// <summary>
+        /// Stops every recording slot so OBS finalizes the files, then shuts OBS down to unload
+        /// graphics-hook64.dll from game processes. ApplyUpdatesAndRestart kills the process
+        /// immediately, bypassing Program.Shutdown(), so every update path must call this first.
+        /// </summary>
+        private static async Task StopRecordingAndShutDownObsAsync()
+        {
+            // Mirrors Program.cs's shutdown path
+            if (Core.Models.AppState.Instance.Recording != null || Core.Models.AppState.Instance.PreRecording != null)
+            {
+                Log.Information("Active recording detected while applying update; stopping it first.");
+                try
+                {
+                    await OBSService.StopRecording();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Error stopping recording before applying update");
+                }
+            }
+
+            OBSService.Shutdown();
+        }
+
         public static async Task ApplyUpdate()
         {
             Log.Information("Applying update");
@@ -225,23 +249,7 @@ namespace Segra.Backend.App
 
             try
             {
-                // Stop any active recording first so OBS finalizes cleanly, mirroring Program.cs's shutdown path.
-                if (Core.Models.AppState.Instance.Recording != null || Core.Models.AppState.Instance.PreRecording != null)
-                {
-                    Log.Information("Active recording detected while applying update; stopping it first.");
-                    try
-                    {
-                        await OBSService.StopRecording();
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Error(ex, "Error stopping recording before applying update");
-                    }
-                }
-
-                // Shutdown OBS before restarting to unload graphics-hook64.dll from game processes.
-                // ApplyUpdatesAndRestart kills the process immediately, bypassing Program.Shutdown().
-                OBSService.Shutdown();
+                await StopRecordingAndShutDownObsAsync();
 
                 UpdateManager.ApplyUpdatesAndRestart(LatestUpdateInfo);
             }
@@ -334,6 +342,9 @@ namespace Segra.Backend.App
                     ct);
 
                 LatestUpdateInfo = updateInfo;
+
+                // A version change must not kill an active recording
+                await StopRecordingAndShutDownObsAsync();
 
                 Log.Information($"Applying force reinstall of {targetVersion}");
                 UpdateManager.ApplyUpdatesAndRestart(updateInfo.TargetFullRelease);
