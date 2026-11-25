@@ -358,13 +358,50 @@ namespace Segra.Backend.Core
             return changed.Count > 0;
         }
 
+        // Cache folder the payload just replaced, so OnSettingChanged can move its files
+        private static string? _previousCacheFolder;
+
+        private static bool IsUsableFolder(string? path, string settingName)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
+            {
+                Log.Warning($"Ignoring {settingName} '{path}': not an absolute path");
+                return false;
+            }
+
+            try
+            {
+                Directory.CreateDirectory(path);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"Ignoring {settingName} '{path}': can't be created ({ex.Message})");
+                return false;
+            }
+        }
+
         private static async Task<bool> CanApplySetting(Settings settings, string name, object? value)
         {
             switch (name)
             {
                 case nameof(Settings.ContentFolder):
+                    // A typed path must be usable before it replaces the library folder
+                    if (!IsUsableFolder((string?)value, name))
+                    {
+                        _ = MessageService.SendSettingsToFrontend("Folder path rejected");
+                        return false;
+                    }
                     // If not proceeding, a warning modal was sent to the frontend
                     return await StorageWarningService.CheckContentFolderChange((string)value!);
+                case nameof(Settings.CacheFolder):
+                    if (!IsUsableFolder((string?)value, name))
+                    {
+                        _ = MessageService.SendSettingsToFrontend("Folder path rejected");
+                        return false;
+                    }
+                    _previousCacheFolder = settings.CacheFolder;
+                    return true;
                 case nameof(Settings.Codec):
                     if (settings.Codec == null || value == null)
                     {
@@ -387,6 +424,16 @@ namespace Segra.Backend.Core
         {
             switch (name)
             {
+                case nameof(Settings.CacheFolder):
+                    // A typed cache path moves the thumbnails, waveforms and metadata like the folder picker does
+                    string? previousCacheFolder = Interlocked.Exchange(ref _previousCacheFolder, null);
+                    if (previousCacheFolder != null)
+                    {
+                        string newCacheFolder = settings.CacheFolder;
+                        _ = Task.Run(() => MigrateCacheFolder(previousCacheFolder, newCacheFolder));
+                    }
+                    break;
+
                 case nameof(Settings.GpuPriority):
                     OBSService.ApplyGpuPrioritySetting();
                     break;
@@ -704,7 +751,9 @@ namespace Segra.Backend.Core
                 return;
             }
 
-            if (string.Equals(oldCacheFolder.Replace("/", "\\"), newCacheFolder.Replace("/", "\\"), StringComparison.OrdinalIgnoreCase))
+            static string Canonical(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            if (string.Equals(Canonical(oldCacheFolder), Canonical(newCacheFolder),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
                 Log.Information("Cache folder unchanged, no migration needed");
                 return;
@@ -714,8 +763,8 @@ namespace Segra.Backend.Core
 
             foreach (var folderName in foldersToMigrate)
             {
-                string sourcePath = Path.Combine(oldCacheFolder.Replace("/", "\\"), folderName);
-                string destPath = Path.Combine(newCacheFolder.Replace("/", "\\"), folderName);
+                string sourcePath = Path.Combine(Canonical(oldCacheFolder), folderName);
+                string destPath = Path.Combine(Canonical(newCacheFolder), folderName);
 
                 if (!Directory.Exists(sourcePath))
                 {
