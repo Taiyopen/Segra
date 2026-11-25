@@ -4,6 +4,7 @@ using Segra.Backend.Core;
 using Segra.Backend.Shared;
 using System.Globalization;
 using Segra.Backend.Core.Models;
+using Segra.Backend.Games;
 using Segra.Backend.Windows.Storage;
 
 namespace Segra.Backend.Media
@@ -46,8 +47,7 @@ namespace Segra.Backend.Media
                 Log.Information($"Found {highlightBookmarks.Count} bookmarks to include in highlight");
                 progressCallback?.Invoke(5, $"找到 {highlightBookmarks.Count} 個精彩時刻");
 
-                double paddingBefore = Settings.Instance.HighlightPaddingBefore;
-                double paddingAfter = Settings.Instance.HighlightPaddingAfter;
+                var (paddingBefore, paddingAfter) = GameSettingsService.ResolveHighlightPadding(content.IgdbId, content.Game);
                 var segments = highlightBookmarks.Select(b => new TimeSegment
                 {
                     StartTime = Math.Max(0, b.Time.TotalSeconds - paddingBefore),

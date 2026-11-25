@@ -133,6 +133,7 @@ const RecordingCard: React.FC<RecordingCardProps> = ({ recording, preRecording }
           discardSessionsWithoutBookmarksOverride: null,
           enableHdrOverride: null,
           volumeOverride: null,
+          highlightPaddingOverride: null,
         };
 
     updateSettings({

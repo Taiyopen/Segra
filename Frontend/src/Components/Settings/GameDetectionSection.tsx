@@ -221,6 +221,7 @@ export default function GameDetectionSection() {
       discardSessionsWithoutBookmarksOverride: null,
       enableHdrOverride: null,
       volumeOverride: null,
+      highlightPaddingOverride: null,
     });
     setSearchQuery('');
     setShowDropdown(false);
@@ -243,6 +244,7 @@ export default function GameDetectionSection() {
             discardSessionsWithoutBookmarksOverride: null,
             enableHdrOverride: null,
             volumeOverride: null,
+            highlightPaddingOverride: null,
           })
         }
         onClose={closeModal}
@@ -453,6 +455,7 @@ function GamePanel({
 }) {
   const q = game.qualityOverride;
   const mode = game.recordingModeOverride;
+  const padding = game.highlightPaddingOverride;
   const [draggingVolume, setDraggingVolume] = useState<number | null>(null);
 
   // Quality override helpers ------------------------------------------------
@@ -701,8 +704,83 @@ function GamePanel({
           </span>
         </div>
       </OverrideSection>
+
+      {/* Highlight padding override */}
+      <OverrideSection
+        title="精華前後秒數"
+        description="替這款遊戲覆寫每個精華時刻前後要保留幾秒。"
+        enabled={padding != null}
+        onToggle={(enabled) =>
+          onUpdate({
+            highlightPaddingOverride: enabled
+              ? {
+                  before: settings.highlightPaddingBefore,
+                  after: settings.highlightPaddingAfter,
+                }
+              : null,
+          })
+        }
+      >
+        {padding && (
+          <div className="grid grid-cols-2 gap-4">
+            <PaddingInput
+              label="精華前保留"
+              value={padding.before}
+              onCommit={(before) => onUpdate({ highlightPaddingOverride: { ...padding, before } })}
+            />
+            <PaddingInput
+              label="精華後保留"
+              value={padding.after}
+              onCommit={(after) => onUpdate({ highlightPaddingOverride: { ...padding, after } })}
+            />
+          </div>
+        )}
+      </OverrideSection>
     </div>
   );
+}
+
+function PaddingInput({
+  label,
+  value,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  onCommit: (value: number) => void;
+}) {
+  return (
+    <div className="form-control w-full">
+      <label className="label text-base-content px-0 !block">
+        <span className="label-text">{label}</span>
+      </label>
+      <div className="relative w-full">
+        <input
+          type="number"
+          min={1}
+          max={60}
+          step={0.5}
+          defaultValue={value}
+          onBlur={(e) => {
+            const clamped = clampPadding(e.target.value, value);
+            e.target.value = String(clamped);
+            if (clamped !== value) onCommit(clamped);
+          }}
+          className="input input-bordered bg-base-300 w-full pr-10 outline-none focus:border-base-400"
+        />
+        <span className="absolute inset-y-0 right-3 flex items-center text-sm opacity-60 pointer-events-none">
+          秒
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function clampPadding(raw: string, fallback: number): number {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && raw.trim() !== ''
+    ? Math.min(60, Math.max(1, parsed))
+    : fallback;
 }
 
 function QualityOverrideEditor({

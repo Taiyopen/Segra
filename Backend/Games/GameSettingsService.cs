@@ -61,6 +61,21 @@ namespace Segra.Backend.Games
         }
 
         /// <summary>
+        /// Returns the seconds to pad before and after each highlight bookmark for a video's game.
+        /// Videos don't store their exe path, so the per-game entry is matched by IGDB id, then by name.
+        /// </summary>
+        public static (double Before, double After) ResolveHighlightPadding(int? igdbId, string? gameName)
+        {
+            var s = Settings.Instance;
+            GameSetting? game = (igdbId.HasValue ? s.Games.FirstOrDefault(g => g.IgdbId == igdbId) : null)
+                ?? (string.IsNullOrEmpty(gameName) ? null : s.Games.FirstOrDefault(g => string.Equals(g.Name, gameName, StringComparison.OrdinalIgnoreCase)));
+            var padding = game?.HighlightPaddingOverride;
+            return padding != null
+                ? (padding.Before, padding.After)
+                : (s.HighlightPaddingBefore, s.HighlightPaddingAfter);
+        }
+
+        /// <summary>
         /// Resolves the effective recording settings for the game at the given exe path by overlaying
         /// any per-game overrides (quality / recording mode / discard) on top of the global settings.
         /// </summary>
