@@ -792,6 +792,12 @@ namespace Segra.Backend.Media
                 args.Add("-map");
                 args.Add("[aout]");
             }
+            else
+            {
+                // Only the first track (Full Mix), not whichever stream ffmpeg would pick
+                args.Add("-map");
+                args.Add("0:a:0");
+            }
 
             args.AddRange(new[]
             {

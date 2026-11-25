@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 // Render waveform bars onto a canvas for a given pixel range [regionLeft, regionLeft + canvas.width).
 // peaksMax is the loudest absolute peak in the whole clip; bars are scaled against it so
@@ -61,6 +61,7 @@ export function useTimelineWaveform({
   const peaksMaxRef = useRef<number>(128);
   const waveformStateRef = useRef({ pixelsPerSecond: 0, duration: 0 });
   const waveformBufferRef = useRef({ regionLeft: 0, regionRight: 0 });
+  const [waveformVersion, setWaveformVersion] = useState(0);
 
   useEffect(() => {
     waveformStateRef.current.pixelsPerSecond = pixelsPerSecond;
@@ -148,7 +149,24 @@ export function useTimelineWaveform({
       cancelled = true;
       peaksRef.current = null;
     };
-  }, [enabled, renderWaveformBuffer, peaksUrl]);
+  }, [enabled, renderWaveformBuffer, peaksUrl, waveformVersion]);
+
+  // Session waveforms are generated after the recording finishes, so refetch once this one is ready
+  useEffect(() => {
+    if (!enabled) return;
+    const handleMessage = (event: CustomEvent) => {
+      if (event.detail?.method !== 'WaveformCreated' || peaksRef.current?.length) return;
+      const { fileName, type } = event.detail?.content ?? {};
+      if (!fileName || !type) return;
+      // peaksUrl encodes the content's own waveform path
+      if (!peaksUrl.includes(encodeURIComponent(`/${fileName}.peaks.json`))) return;
+      if (!peaksUrl.endsWith(`&type=${String(type).toLowerCase()}`)) return;
+      setWaveformVersion((v) => v + 1);
+    };
+
+    window.addEventListener('websocket-message', handleMessage as EventListener);
+    return () => window.removeEventListener('websocket-message', handleMessage as EventListener);
+  }, [enabled, peaksUrl]);
 
   // Re-render waveform buffer when zoom changes
   useEffect(() => {
