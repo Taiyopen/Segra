@@ -100,6 +100,12 @@ namespace Segra.Backend.Recorder
             public string? HookedExecutableFileName;
             public System.Threading.Timer? GameCaptureHookTimeoutTimer;
             public GameCapture? GameCapture;
+            // The game is on an HDR monitor, so game capture reads its 10-bit output as Rec.2100 PQ
+            public bool GameOnHdrDisplay;
+            public bool ColorSpaceCheckStarted;
+            // Off-canvas window capture of the game, only while the color space check runs
+            public WindowCapture? ColorCheckSource;
+            public SceneItem? ColorCheckItem;
             public Action<GameCapture>? HookedSubscription;
             public Action<GameCapture>? UnhookedSubscription;
             public EventHandler<ReplaySavedEventArgs>? ReplaySavedHandler;
@@ -521,6 +527,10 @@ namespace Segra.Backend.Recorder
 
         private static bool _isHdrRecording;
         private static string? _hdrEncoderId;
+#if WINDOWS
+        // The global canvas's game is on an HDR monitor (set with the HDR decision, also when HDR recording is off)
+        private static bool _isHdrDisplay;
+#endif
         // HDR encoders that failed to start (e.g. no 10-bit support); later starts go straight to SDR. Locked on itself.
         private static readonly HashSet<string> _hdrStartFailedEncoders = new(StringComparer.OrdinalIgnoreCase);
 #if WINDOWS
@@ -1967,6 +1977,9 @@ namespace Segra.Backend.Recorder
                 StopGameCaptureHookTimeoutTimer(slotIndex);
 
                 DisposeDisplaySource(slotIndex);
+#if WINDOWS
+                StartGameColorSpaceCheck(slotIndex, capture);
+#endif
 
                 var audioOutputMode = pl.AudioOutputMode;
                 if (audioOutputMode != AudioOutputMode.All)
@@ -2596,6 +2609,7 @@ namespace Segra.Backend.Recorder
             }
 
             pl.GameCaptureItem = null;
+            pl.ColorCheckItem = null;
             pl.DisplayItem = null;
 
             DisposeDisplaySource(slot);
@@ -2623,6 +2637,9 @@ namespace Segra.Backend.Recorder
         public static void DisposeGameCaptureSource(int slot)
         {
             var pl = Pipeline(slot);
+#if WINDOWS
+            DisposeColorCheckSource(pl);
+#endif
             if (pl.GameCaptureItem != null)
             {
                 try
@@ -2654,15 +2671,19 @@ namespace Segra.Backend.Recorder
                 pl.HookedSubscription = null;
                 pl.UnhookedSubscription = null;
 
-                try
+                // The color space check takes screenshots of it from another thread
+                lock (_colorSpaceCheckLock)
                 {
-                    AudioMixerService.DisposeSource(pl.GameCapture);
+                    try
+                    {
+                        AudioMixerService.DisposeSource(pl.GameCapture);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Warning($"Failed to dispose game capture source: {ex.Message}");
+                    }
+                    pl.GameCapture = null;
                 }
-                catch (Exception ex)
-                {
-                    Log.Warning($"Failed to dispose game capture source: {ex.Message}");
-                }
-                pl.GameCapture = null;
             }
 
             StopGameCaptureHookTimeoutTimer(slot);

@@ -141,11 +141,12 @@ namespace Segra.Backend.Windows.Display
         /// hands off to the real game exe mid-wait, and the wait stops early if the pending recording
         /// is cancelled (e.g. the game closes during launch).
         /// </summary>
-        public static IntPtr TryGetPreRecordingWindowHandle(int maxAttempts = 3, int delayMs = 100)
+        public static IntPtr TryGetPreRecordingWindowHandle(int maxAttempts = 3, int delayMs = 100, int? slot = null)
         {
             for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
-                string? exe = AppState.Instance.PreRecording?.Exe;
+                var preRecording = slot.HasValue ? AppState.Instance.GetPreRecording(slot.Value) : AppState.Instance.PreRecording;
+                string? exe = preRecording?.Exe;
                 if (string.IsNullOrEmpty(exe))
                     return IntPtr.Zero;
 

@@ -340,19 +340,23 @@ namespace Segra.Backend.Recorder
             _isHdrRecording = false;
             _hdrEncoderId = null;
 #if WINDOWS
+            _isHdrDisplay = false;
             try
             {
-                if (!eff.EnableHdr)
-                {
-                    Log.Information("HDR recording is disabled in settings; recording in SDR.");
-                }
-                else
-                {
-                    string? hdrTargetDeviceId = startManually
-                        ? GetCaptureTargetDeviceId()
-                        : ResolveGameHdrTargetDeviceId();
+                // The game's monitor decides even with HDR recording off: game capture then
+                // tone-maps the game's HDR output to SDR instead of recording it washed out
+                string? hdrTargetDeviceId = startManually
+                    ? GetCaptureTargetDeviceId()
+                    : ResolveGameHdrTargetDeviceId();
+                _isHdrDisplay = DisplayConfigService.IsDisplayHdrActive(hdrTargetDeviceId);
 
-                    if (DisplayConfigService.IsDisplayHdrActive(hdrTargetDeviceId))
+                if (_isHdrDisplay)
+                {
+                    if (!eff.EnableHdr)
+                    {
+                        Log.Information("HDR recording is disabled in settings; tone-mapping HDR to SDR.");
+                    }
+                    else
                     {
                         string userEncoderId = eff.Codec?.InternalEncoderId ?? string.Empty;
                         string? hdrEncoderId = EncoderInfo.FindHdrCapable(userEncoderId)?.Id;
@@ -373,7 +377,7 @@ namespace Segra.Backend.Recorder
                         }
                         else
                         {
-                            Log.Warning("HDR display detected but no HDR-capable (HEVC/AV1) encoder is available; recording in SDR.");
+                            Log.Warning("HDR display detected but no HDR-capable (HEVC/AV1) encoder is available; tone-mapping HDR to SDR.");
                         }
                     }
                 }
@@ -383,6 +387,7 @@ namespace Segra.Backend.Recorder
                 Log.Warning($"HDR detection failed, recording in SDR: {ex.Message}");
                 _isHdrRecording = false;
                 _hdrEncoderId = null;
+                _isHdrDisplay = false;
             }
 #endif
         }
@@ -424,11 +429,12 @@ namespace Segra.Backend.Recorder
                 pl.GameCapture.SetWindow($"*:*:{fileName}");
                 SetSourceVolume(pl.GameCapture, Settings.Instance.GameAudioVolume * eff.VolumeMultiplier);
 
-                if (_isHdrRecording && slot == 0 && !anotherSlotActive)
-                {
-                    pl.GameCapture.Update(s => s.Set("rgb10a2_space", "2100pq"));
-                    Log.Information("Game capture color space set to Rec.2100 PQ (HDR)");
-                }
+#if WINDOWS
+                bool ownsGlobalCanvas = slot == 0 && !anotherSlotActive;
+                ApplyGameCaptureHdrColorSpace(slot, pl,
+                    gameOnHdrDisplay: ownsGlobalCanvas ? _isHdrDisplay : IsSlotGameOnHdrDisplay(slot),
+                    hdrCanvas: ownsGlobalCanvas && _isHdrRecording);
+#endif
 
                 if (pl.AudioOutputMode != AudioOutputMode.All)
                 {

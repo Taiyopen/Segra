@@ -473,14 +473,20 @@ export default function VideoSettingsSection({
       {/* HDR Option - only shown when at least one display is in HDR mode */}
       {appState.displays.some((d) => d.isHdr) && (
         <div className="mt-3">
-          <label className={`flex items-center gap-2 cursor-pointer`}>
+          <label className="flex items-start gap-2 cursor-pointer">
             <input
               type="checkbox"
               checked={settings.enableHdr}
               onChange={(e) => updateSettings({ enableHdr: e.target.checked })}
-              className="checkbox checkbox-primary checkbox-sm"
+              className="checkbox checkbox-primary checkbox-sm mt-0.5"
             />
-            <span>以 HDR 錄影</span>
+            <div>
+              <span>以 HDR 錄影</span>
+              <div className="text-sm opacity-70 mt-0.5">
+                保留 HDR 的亮度和色彩，但在不支援 HDR 的螢幕上看起來會偏白。關掉時會把 HDR 轉成
+                SDR。
+              </div>
+            </div>
           </label>
         </div>
       )}
