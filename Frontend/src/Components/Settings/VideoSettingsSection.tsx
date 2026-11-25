@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import DropdownSelect from '../DropdownSelect';
 import EncoderVendorIcon, { getEncoderVendor } from '../EncoderVendorIcon';
+import MonitorBrandIcon from '../MonitorBrandIcon';
 import BitrateInput from './BitrateInput';
 import {
   Settings as SettingsType,
@@ -418,7 +419,15 @@ export default function VideoSettingsSection({
                 const label = hasDuplicateName
                   ? `${d.deviceName} (${i + 1})${d.isPrimary ? '（主螢幕）' : ''}`
                   : `${d.deviceName}${d.isPrimary ? '（主螢幕）' : ''}`;
-                return { value: d.deviceId, label };
+                return {
+                  value: d.deviceId,
+                  label: (
+                    <span className="flex items-center gap-2">
+                      <MonitorBrandIcon display={d} />
+                      {label}
+                    </span>
+                  ),
+                };
               }),
             ]}
             value={settings.selectedDisplay?.deviceId || 'Automatic'}
