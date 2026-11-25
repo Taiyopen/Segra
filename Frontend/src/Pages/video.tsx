@@ -63,6 +63,7 @@ import { useAudioTracks } from '../Hooks/useAudioTracks';
 import { useNativeElementAudio } from '../Hooks/useNativeElementAudio';
 import { AnimatePresence, motion } from 'framer-motion';
 import Button from '../Components/Button';
+import HevcExtensionWarning from '../Components/HevcExtensionWarning';
 import VideoTopInfoBar from '../Components/VideoTopInfoBar';
 import { useSegmentUndo } from '../Hooks/useSegmentUndo';
 import { useVideoZoomPan } from '../Hooks/useVideoZoomPan';
@@ -318,6 +319,10 @@ export default function VideoComponent({ video }: { video: Content }) {
     onVideoPointerMove,
     onVideoPointerUp,
   } = useVideoZoomPan(videoRef, playerContainerRef);
+
+  // Set when WebView2 can't decode the video (H.265 without the HEVC Video Extension)
+  const [videoUndecodable, setVideoUndecodable] = useState(false);
+  useEffect(() => setVideoUndecodable(false), [video.filePath]);
 
   // Close timeline audio menu when clicking outside
   useEffect(() => {
@@ -1732,6 +1737,13 @@ export default function VideoComponent({ video }: { video: Content }) {
                 src={getVideoPath()}
                 ref={videoRef}
                 onSeeked={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                onError={(e) =>
+                  setVideoUndecodable(
+                    e.currentTarget.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED,
+                  )
+                }
+                onLoadedMetadata={(e) => setVideoUndecodable(e.currentTarget.videoWidth === 0)}
+                onPlay={(e) => videoUndecodable && e.currentTarget.pause()}
                 onClick={onVideoClick}
                 onDoubleClick={toggleFullscreen}
                 onPointerDown={onVideoPointerDown}
@@ -1747,6 +1759,9 @@ export default function VideoComponent({ video }: { video: Content }) {
                   cursor: videoScale > 1 && isPanning ? 'grabbing' : undefined,
                 }}
               />
+              {videoUndecodable && (
+                <HevcExtensionWarning variant="player" className="absolute inset-0 z-10 p-4" />
+              )}
             </div>
 
             <div

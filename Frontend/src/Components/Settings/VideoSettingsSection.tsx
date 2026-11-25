@@ -10,6 +10,7 @@ import {
 } from '../../Models/types';
 import { sendMessageToBackend } from '../../Utils/MessageUtils';
 import { useAppState } from '../../Context/AppStateContext';
+import HevcExtensionWarning, { isHevcEncoder } from '../HevcExtensionWarning';
 
 interface VideoSettingsSectionProps {
   settings: SettingsType;
@@ -376,6 +377,10 @@ export default function VideoSettingsSection({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {isHevcEncoder(settings.codec?.internalEncoderId) && (
+        <HevcExtensionWarning className="mt-3" />
+      )}
 
       <div className="grid grid-cols-2 gap-4 mt-3">
         <div className="flex flex-col">

@@ -192,6 +192,11 @@ namespace Segra.Backend.App
                             Log.Information("CheckForUpdates command received.");
                             _ = Task.Run(() => UpdateService.UpdateAppIfNecessary(forceCheck: true));
                             break;
+#if WINDOWS
+                        case "InstallHevcExtension":
+                            _ = Task.Run(Segra.Backend.Windows.Codecs.HevcExtensionInstaller.InstallAsync);
+                            break;
+#endif
                         case "DeleteContent":
                             root.TryGetProperty("Parameters", out JsonElement deleteContentParameterElement);
                             _ = Task.Run(() => HandleDeleteContent(deleteContentParameterElement));
