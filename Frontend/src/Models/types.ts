@@ -52,6 +52,7 @@ export interface OBSVersion {
 
 export interface State {
   gpuVendor: GpuVendor;
+  integratedGpuVendors: GpuVendor[];
   /** @deprecated Use preRecordings — kept for backward compat with older backend payloads. */
   preRecording?: PreRecording;
   /** @deprecated Use recordings — kept for backward compat with older backend payloads. */
@@ -506,6 +507,7 @@ export interface Settings {
 
 export const initialState: State = {
   gpuVendor: GpuVendor.Unknown,
+  integratedGpuVendors: [],
   recording: undefined,
   hasLoadedObs: false,
   alwaysOnBufferActive: false,

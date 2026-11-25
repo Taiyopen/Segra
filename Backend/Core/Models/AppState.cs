@@ -51,6 +51,9 @@ namespace Segra.Backend.Core.Models
             UpdateDisplays();
         }
 
+        [JsonPropertyName("integratedGpuVendors")]
+        public List<string> IntegratedGpuVendors => GetIntegratedGpuVendors();
+
         [JsonPropertyName("gpuVendor")]
         [JsonConverter(typeof(JsonStringEnumConverter))]
         public GpuVendor GpuVendor
