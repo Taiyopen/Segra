@@ -311,7 +311,7 @@
 
 2026-11-24 fetch 後納入。含穩定 `v1.9.0`～`v1.9.8`。建議順序：先 ★★★，再 ★★；★ 預設不動。同一列的 commit 要當**一組**合，不要拆開。
 
-2026-11-25：使用者要求「★★★、★★ 全做，加指定的幾項 ★」。標 `已追上` 的列都在五個疊在一起的分支上（`sync/v1.9.8-1-core` → `sync/v1.9.8-2-features` → `sync/v1.9.8-3-integrations` → `sync/v1.9.8-4-ui` → `sync/v1.9.8-5-obs`，依序以前一條為底），**還沒併入 `main`**，也還沒在 Windows 上建置測試。
+2026-11-25：使用者要求「★★★、★★ 全做，加指定的幾項 ★」。標 `已追上` 的列都在疊在一起的分支上（`sync/v1.9.8-1-core` → `sync/v1.9.8-2-features` → `sync/v1.9.8-3-integrations` → `sync/v1.9.8-4-ui` → `sync/v1.9.8-5-obs` → `sync/v1.9.8-6-hdr`，依序以前一條為底），**還沒併入 `main`**，也還沒在 Windows 上建置測試。
 
 ### ★★★ 優先
 
@@ -345,7 +345,7 @@
 | 手動輸入位元率 | `cdd1c65` | 已追上 | v1.9.6：**Settings**：可手動輸入位元率。 | | **可做。** `BitrateInput.tsx` 新檔照抄；接到 fork 的 `VideoSettingsSection` 和每遊戲覆寫（`GameDetectionSection`），數字上下限跟 v1.8.1「數字輸入加上下限」一起做。2026-11-25 已追上（`978e7ff`）。 | 設定頁 |
 | 儲存上限「不限」 | `114ab4a` | 已追上 | v1.9.6：**Settings**：儲存上限新增「不限」選項。 | | **可做。** fork 超過上限是搬進「準備刪除」（`StorageService.cs:285`），不限＝整段跳過；`StorageUsageMeter` fork 還沒有（v1.7.1 未合），UI 跟它一起做。2026-11-25 已追上（`58f44f1`）：`StorageUsageMeter` 那半沒做（v1.7.1 那列）。 | StorageService、StorageSettings |
 | HDR：沒有 10-bit 編碼的 GPU 錄 HDR 失敗 | `363bf74` | 已追上 | v1.9.5：**HDR**：修沒有 10-bit 編碼的 GPU 上 HDR 錄影失敗。 | 有 HDR 螢幕才有感 | 2026-11-25 已追上（`657bc83`）：HDR 編碼器開不起來時，該槽清掉後用 SDR 重試一次，之後這個編碼器不再拿來錄 HDR（SDR 也失敗則不記）。 | **熱檔** `OBSService` |
-| HDR：沒開 HDR 錄影時遊戲泛白、10-bit SDR 顏色錯 | `d796abf`（錄影段） | 未合 | v1.9.3：**HDR**：修沒開 HDR 錄影時，HDR 遊戲錄起來泛白。**HDR**：修輸出 10-bit SDR 的遊戲顏色錯誤。 | 有 HDR 螢幕才有感 | **你有 HDR 螢幕就做（沒有就降 ★）。** `d796abf` 在上游 `OBSService` 加了近 300 行，要拆進 fork 的 `DecideHdrForGlobalCanvas`（`OBSService.StartRecording.cs`），雙槽共用 canvas 時要對過 `82f068f`。2026-11-25 還沒做：縮圖那段已做（`9baf2ca`）；錄影段要 fork 還沒有的 window capture 來源（`d111c2a`），先等使用者回答有沒有 HDR 螢幕。 | **熱檔** `OBSService` |
+| HDR：沒開 HDR 錄影時遊戲泛白、10-bit SDR 顏色錯 | `d796abf`（錄影段） | 已追上 | v1.9.3：**HDR**：修沒開 HDR 錄影時，HDR 遊戲錄起來泛白。**HDR**：修輸出 10-bit SDR 的遊戲顏色錯誤。 | 有 HDR 螢幕才有感 | **你有 HDR 螢幕就做（沒有就降 ★）。** `d796abf` 在上游 `OBSService` 加了近 300 行，要拆進 fork 的 `DecideHdrForGlobalCanvas`（`OBSService.StartRecording.cs`），雙槽共用 canvas 時要對過 `82f068f`。2026-11-25 已追上（`93b8a78`，`sync/v1.9.8-6-hdr`）：使用者沒有 HDR 螢幕，但要先做好。HDR 螢幕上的遊戲即使沒開 HDR 錄影也用 Rec.2100 PQ 讀，交給 OBS 轉成 SDR；每槽各自看遊戲所在的螢幕。fork 沒有 window capture 來源，比對 10-bit SDR 用的 window capture 改成暫時加在畫布外，比完就拿掉。沒在 HDR 螢幕上實測過。 | **熱檔** `OBSService` |
 | Hybrid MP4 崩潰錄影修復＋進度 | `53c1728` | 已追上 | v1.9.4：**Recovery**：改善崩潰的 hybrid 錄影修復。**Recovery**：修復錄影時顯示進度。 | fork 也用 `mp4_output`（`OBSService.StartRecording.cs:758`），當機留下的分段 MP4 沒有長度、不能拖 | **可做，手移。** 上游判斷函式 `IsUnfinishedFragmented` 在 fork 沒有的 `EmbeddedMetadataService`，只抽那一個函式；`RecoveryService` 差 69 行，`RemuxUnfinished` 照抄。2026-11-25 已追上（`620ca82`）：`IsUnfinishedFragmented` 放在 `Mp4BoxReader`。 | RecoveryService |
 | 剪輯失敗顯示 ffmpeg 真正的錯誤 | `4bbfc60` | 已追上 | v1.9.4：**Clips**：剪輯、合併、高光建立失敗時，錯誤訊息改顯示實際原因。 | 好除錯 | **可做。** FFmpegService 新增的錯誤擷取照抄；ClipService／HighlightService 各一兩行手移。2026-11-25 已追上（`8a74bae`）。 | FFmpegService |
 | AMD 剪輯 Quality preset 一律失敗 | `c08e751` | 已追上 | Release 未列 | AMD 顯卡才會碰到 | **AMD 才做，照改 4 行。** fork `ClipService.cs:575` 寫法跟上游改之前一樣。2026-11-25 已追上（`23ff632`）。 | ClipService |
@@ -376,7 +376,7 @@
 | 播放器重新設計、拖曳時間軸、Ctrl+←／→ 跳書籤、預設視窗變大 | `b49998e` `850447a` `c1a7fdb` | 跳過 | v1.9.6：**UI**：播放器改版（全螢幕書籤、滾輪縮放、時間軸拖曳）。**UI**：Ctrl+Left／Ctrl+Right 跳到上一個／下一個書籤。**UI**：預設視窗變大。 | `video.tsx` +376／-260，跟 fork 播放清單、待剪輯衝突太大 | 跳過；Ctrl+←／→ 跳書籤想要可單獨小做 |
 | 改用 OBS 33／ObsKit 1.7.0／新 NVENC id／FFmpeg 9 preset | `66759d8` `96766be` `56f5f9a` `24d9b8c` | 已追上 | v1.9.6：**Recording**：OBS 更新到 33.0.0。v1.9.4：**Clips**：修部分 NVIDIA 編碼 preset 剪輯失敗。v1.9.6：**Recording**：修部分 Intel GPU 的 QSV 錄影無法開始（`d5eabed`）。 | 見相依「OBS 內建包家族」 | 當獨立專案；`d5eabed`（QSV 5 行）Intel 才需要，可順便。2026-11-25 已追上（`8a8ecfc` `a5ce4aa` `e081ce9` `7644913`，`sync/v1.9.8-5-obs`）：ObsKit 1.7.0、`core/` 模組路徑、新 NVENC id＋migration 0021、FFmpeg 9 preset＋migration 0020、QSV。OBS 包（`96766be`）不用搬，見相依「OBS 內建包家族」。 |
 | 硬體 H.264 寬度上限 4096 | `5998535` | 已追上 | v1.9.3：**Recording**：修寬度超過 4096 的螢幕無法用硬體 H.264 錄影。 | 超寬螢幕（例如 5120×1440）才會碰到 | 有超寬螢幕再做，手移 16 行。2026-11-25 已追上（`403752c`，`sync/v1.9.8-4-ui`）：slot 1 的獨立 canvas 也套用。 |
-| 低空間時刪最舊的錄影繼續錄 | `3f41627` `79e8ffe` | 未合 | v1.9.8：**Storage**：磁碟快滿時刪掉最舊的 session 與回放，讓錄影繼續。（`79e8ffe` 99% 改成剩 2 GB：Release 未列） | **跟 fork 的設計衝突**：fork 超過上限只搬進「準備刪除」（`StorageService.cs:285`），從不自動刪；搬檔在同一顆碟上不會空出空間 | **要先由使用者決定**：低空間時能不能直接刪「準備刪除」裡的檔。不刪就跳過；`79e8ffe` 可單獨做（fork 還是 `DriveFullThresholdPercent = 99.0`） |
+| 低空間時刪最舊的錄影繼續錄 | `3f41627` `79e8ffe` | 跳過 | v1.9.8：**Storage**：磁碟快滿時刪掉最舊的 session 與回放，讓錄影繼續。（`79e8ffe` 99% 改成剩 2 GB：Release 未列） | **跟 fork 的設計衝突**：fork 超過上限只搬進「準備刪除」（`StorageService.cs:285`），從不自動刪；搬檔在同一顆碟上不會空出空間 | **要先由使用者決定**：低空間時能不能直接刪「準備刪除」裡的檔。不刪就跳過；`79e8ffe` 可單獨做（fork 還是 `DriveFullThresholdPercent = 99.0`）2026-11-25 使用者決定：不自動刪「準備刪除」裡的檔，`3f41627` 跳過。`79e8ffe` 還是可以單獨做。 |
 | 儲存上限排除剪輯與高光 | `cdffa8f` | 跳過 | v1.9.8：**Storage**：新增「剪輯與高光不計入儲存上限」選項。 | **fork 已有**：上限本來就只算 session／回放（`FolderNames.GetStorageLimitedVideoFolderNames`） | 同意跳過 |
 | 磁碟監控不再每分鐘送整份 state | `4626b53` | 未合 | Release 未列 | 1 行，但 fork 這段在 `StorageService.cs:166` 另外寫過 | 順手看一下 fork 監控傳的 `sendToFrontend` |
 | What's New 有時沒開 | `1f72343` | 未合 | Release 未列 | fork 的更新流程自己改過（`dbc8774`） | 有遇到再做 |
