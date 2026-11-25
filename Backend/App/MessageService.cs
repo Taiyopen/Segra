@@ -315,14 +315,14 @@ namespace Segra.Backend.App
                             _ = Task.Run(() => OBSService.StartRecording(startManually: true));
                             break;
                         case "StopRecording":
-                            _ = Task.Run(OBSService.StopRecording);
+                            _ = Task.Run(() => OBSService.StopRecording(userRequested: true));
                             break;
                         case "StopRecordingSlot":
                             if (root.TryGetProperty("Parameters", out JsonElement stopSlotParams)
                                 && stopSlotParams.TryGetProperty("slot", out JsonElement slotElement)
                                 && slotElement.TryGetInt32(out int slotToStop))
                             {
-                                _ = Task.Run(() => OBSService.StopRecordingSlot(slotToStop));
+                                _ = Task.Run(() => OBSService.StopRecordingSlot(slotToStop, userRequested: true));
                             }
                             else
                             {

@@ -1858,12 +1858,22 @@ namespace Segra.Backend.Recorder
             _ = Task.Run(() => StopRecordingSlot(slot));
         }
 
-        public static async Task StopRecordingSlot(int slot)
+        /// <param name="userRequested">The user pressed Stop (button, hotkey or API): that game isn't auto-recorded again until it closes.</param>
+        public static async Task StopRecordingSlot(int slot, bool userRequested = false)
         {
             if (slot < 0 || slot >= MaxSessionSlots)
                 return;
 
-            Log.Information("StopRecordingSlot({Slot}) requested.", slot);
+            Log.Information("StopRecordingSlot({Slot}) requested{UserRequested}.", slot, userRequested ? " by the user" : "");
+
+            // The always-on buffer has no recording or pre-recording, so stopping its slot locks nothing
+            if (userRequested)
+            {
+                if (AppState.Instance.GetRecording(slot) is { } stoppedRecording)
+                    GameDetectionService.OnUserStop(stoppedRecording.Pid, stoppedRecording.ExePath);
+                else if (AppState.Instance.GetPreRecording(slot) is { } stoppedPreRecording)
+                    GameDetectionService.OnUserStop(stoppedPreRecording.Pid, stoppedPreRecording.Exe);
+            }
 
             // Unblock StartRecording window-wait loops waiting on this pre-recording entry.
             ClearPendingPreRecordingForSlot(slot);
@@ -1890,7 +1900,10 @@ namespace Segra.Backend.Recorder
             }
         }
 
-        public static async Task StopRecording()
+        public static async Task StopRecording() => await StopRecording(userRequested: false);
+
+        /// <param name="userRequested">The user pressed Stop (button, hotkey or API): those games aren't auto-recorded again until they close.</param>
+        public static async Task StopRecording(bool userRequested)
         {
             var slotsToStop = new List<int>();
             for (int i = 0; i < MaxSessionSlots; i++)
@@ -1906,7 +1919,7 @@ namespace Segra.Backend.Recorder
             }
 
             foreach (int slot in slotsToStop)
-                await StopRecordingSlot(slot);
+                await StopRecordingSlot(slot, userRequested);
         }
 
         /// <summary>

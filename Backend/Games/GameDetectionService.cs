@@ -1,4 +1,5 @@
 using Serilog;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Diagnostics;
@@ -17,6 +18,9 @@ namespace Segra.Backend.Games
     public static class GameDetectionService
     {
         public static bool PreventRetryRecording { get; set; } = false;
+        // Games the user stopped by hand, by process id. They aren't recorded again automatically until that
+        // process closes, so tabbing back in (or the next poll) doesn't restart a recording the user just ended.
+        private static readonly ConcurrentDictionary<int, string> _userStoppedGames = new();
         private static readonly Dictionary<string, string> deviceToDrive = new();
         private static bool _running;
         private static System.Threading.Timer? _processCheckTimer;
@@ -429,6 +433,12 @@ namespace Segra.Backend.Games
                 return;
             }
 
+            if (IsUserStopped(pid, exePath))
+            {
+                Log.Information("[StartGameRecording] Recording of {Path} was stopped manually; waiting for the game to close. Skipping...", exePath);
+                return;
+            }
+
             int? slot = AppState.Instance.GetFreeSlot();
             if (slot == null)
             {
@@ -451,6 +461,41 @@ namespace Segra.Backend.Games
                 Slot = slot.Value,
             });
             OBSService.StartRecording(gameName, exePath, pid: pid, reservedSlot: slot.Value);
+        }
+
+        /// <summary>
+        /// Called when the user stops a recording (or a recording still waiting to start) by hand.
+        /// That game isn't recorded again automatically until its process closes; other games still are.
+        /// </summary>
+        public static void OnUserStop(int? pid, string? exePath)
+        {
+            if (pid is not int stoppedPid || stoppedPid <= 0)
+                return;
+
+            _userStoppedGames[stoppedPid] = exePath ?? string.Empty;
+            Log.Information("[OnUserStop] PID {Pid} ({Path}) stopped manually; not recording it again until it closes.", stoppedPid, exePath);
+        }
+
+        private static bool IsUserStopped(int pid, string exePath)
+        {
+            if (_userStoppedGames.IsEmpty)
+                return false;
+
+            string normalized = PathUtils.Normalize(exePath);
+            foreach (var (stoppedPid, stoppedExe) in _userStoppedGames)
+            {
+                if (!IsProcessRunning(stoppedPid))
+                {
+                    _userStoppedGames.TryRemove(stoppedPid, out _);
+                    continue;
+                }
+
+                // The exe match covers a game whose window belongs to another process than the one that was stopped
+                if (stoppedPid == pid
+                    || (stoppedExe.Length > 0 && string.Equals(PathUtils.Normalize(stoppedExe), normalized, StringComparison.OrdinalIgnoreCase)))
+                    return true;
+            }
+            return false;
         }
 
 #if WINDOWS
@@ -931,6 +976,10 @@ namespace Segra.Backend.Games
                     Log.Debug("[ProcessCheck] Could not resolve foreground process path");
                     return;
                 }
+
+                // Checked before the game logging below, which would otherwise repeat on every poll
+                if (IsUserStopped((int)foregroundPid, foregroundExePath))
+                    return;
 
                 if (ShouldRecordGame(foregroundExePath))
                 {

@@ -82,7 +82,7 @@ namespace Segra.Backend.Api
         {
             if (AppState.Instance.Recording != null || AppState.Instance.PreRecording != null)
             {
-                _ = Task.Run(OBSService.StopRecording);
+                _ = Task.Run(() => OBSService.StopRecording(userRequested: true));
                 return true;
             }
 
