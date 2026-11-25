@@ -411,7 +411,7 @@ namespace Segra.Backend.Media
             }
         }
 
-        public static async Task DeleteContent(string filePath, Content.ContentType type, bool sendToFrontend = true)
+        public static async Task DeleteContent(string filePath, Content.ContentType type, bool sendToFrontend = true, bool reloadState = true)
         {
             try
             {
@@ -553,7 +553,11 @@ namespace Segra.Backend.Media
             }
             finally
             {
-                await SettingsService.LoadContentFromFolderIntoState(sendToFrontend);
+                // Bulk deletes reload once at the end instead of after every file
+                if (reloadState)
+                {
+                    await SettingsService.LoadContentFromFolderIntoState(sendToFrontend);
+                }
             }
         }
 

@@ -142,8 +142,7 @@ export function useNativeElementAudio(
       graphs.get(vid)?.sink.stopForwarding();
       return;
     }
-    // No graph yet and this clip is not single-track: leave the element's own output.
-    if (trackCount !== 1 && !graphs.has(vid) && !pendingGraphs.has(vid)) return;
+    // Anything that isn't multi-track (including clips with no track names) takes the element path
 
     let cancelled = false;
     let attached = false;

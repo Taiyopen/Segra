@@ -153,6 +153,8 @@ namespace Segra.Backend.Media
 
             List<string> tempFiles = new();
             string? concatFilePath = null;
+            bool outputExisted = File.Exists(outputFilePath);
+            bool succeeded = false;
 
             try
             {
@@ -204,6 +206,7 @@ namespace Segra.Backend.Media
                 {
                     File.Move(tempFiles[0], outputFilePath, overwrite: true);
                     tempFiles.Clear();
+                    succeeded = true;
                     return true;
                 }
 
@@ -225,7 +228,8 @@ namespace Segra.Backend.Media
                 await FFmpegService.RunSimple(concatArguments);
 
                 progressCallback?.Invoke(1.0, "完成");
-                return File.Exists(outputFilePath);
+                succeeded = File.Exists(outputFilePath);
+                return succeeded;
             }
             catch (FFmpegException ffEx)
             {
@@ -252,6 +256,13 @@ namespace Segra.Backend.Media
                 if (!string.IsNullOrEmpty(concatFilePath))
                 {
                     try { File.Delete(concatFilePath); }
+                    catch { /* ignore cleanup errors */ }
+                }
+
+                // Don't leave a half-written highlight behind
+                if (!succeeded && !outputExisted)
+                {
+                    try { File.Delete(outputFilePath); }
                     catch { /* ignore cleanup errors */ }
                 }
             }

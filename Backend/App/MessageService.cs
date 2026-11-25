@@ -597,7 +597,7 @@ namespace Segra.Backend.App
 
                             if (content != null && !string.IsNullOrEmpty(content.FilePath))
                             {
-                                await ContentService.DeleteContent(content.FilePath, contentType, sendToFrontend: false);
+                                await ContentService.DeleteContent(content.FilePath, contentType, reloadState: false);
                                 Log.Information($"Deleted content: {fileName}");
                             }
                             else
