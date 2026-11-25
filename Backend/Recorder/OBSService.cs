@@ -1762,6 +1762,7 @@ namespace Segra.Backend.Recorder
                 {
                     StopDiskSpaceMonitor();
                     GeneralUtils.SetProcessPriority(ProcessPriorityClass.Normal);
+                    SetRecordingGpuPriority(false);
                     Segra.Backend.App.NotifyIconService.SetNotifyIconStatus(Segra.Backend.App.NotifyIconState.Idle);
                     CapturedWindowWidth = null;
                     CapturedWindowHeight = null;

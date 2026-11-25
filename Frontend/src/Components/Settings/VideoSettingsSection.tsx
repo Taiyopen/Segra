@@ -5,6 +5,7 @@ import {
   Settings as SettingsType,
   VideoQualityPreset,
   DisplayCaptureMethod,
+  GpuVendor,
 } from '../../Models/types';
 import { sendMessageToBackend } from '../../Utils/MessageUtils';
 import { useAppState } from '../../Context/AppStateContext';
@@ -471,6 +472,28 @@ export default function VideoSettingsSection({
               className="checkbox checkbox-primary checkbox-sm"
             />
             <span>以 HDR 錄影</span>
+          </label>
+        </div>
+      )}
+
+      {/* Custom preset only; libobs leaves Intel GPUs alone */}
+      {settings.videoQualityPreset === 'custom' && appState.gpuVendor !== GpuVendor.Intel && (
+        <div className="mt-3">
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={settings.gpuPriority === 'Realtime'}
+              onChange={(e) =>
+                updateSettings({ gpuPriority: e.target.checked ? 'Realtime' : 'High' })
+              }
+              className="checkbox checkbox-primary checkbox-sm mt-0.5"
+            />
+            <div>
+              <span>錄影時使用即時 GPU 優先權</span>
+              <div className="text-sm opacity-70 mt-0.5">
+                在吃重 GPU 的遊戲裡讓錄影保持順暢。關掉的話遊戲會多幾 FPS，但錄影可能卡頓。
+              </div>
+            </div>
           </label>
         </div>
       )}

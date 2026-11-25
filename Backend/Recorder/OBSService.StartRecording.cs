@@ -270,6 +270,7 @@ namespace Segra.Backend.Recorder
 
                 Log.Information("Recording started: " + videoOutputPath);
                 GeneralUtils.SetProcessPriority(ProcessPriorityClass.High);
+                SetRecordingGpuPriority(true);
                 if (!isReplayBufferMode)
                 {
                     _ = GameIntegrationService.Start(GameUtils.GetIgdbIdFromExePath(exePath), name, exePath, slot: slot);
@@ -515,6 +516,13 @@ namespace Segra.Backend.Recorder
             }
 
             ApplyNvencBFrameLimit(videoEncoderSettings, encoderId);
+
+            // Two-pass and psycho visual tuning run on CUDA, which a GPU-bound game starves until the encoder falls behind
+            if (encoderId.Contains("nvenc", StringComparison.OrdinalIgnoreCase))
+            {
+                videoEncoderSettings.Set("multipass", "disabled");
+                videoEncoderSettings.Set("psycho_aq", false);
+            }
         }
 
         /// <summary>Adds mic, desktop and voice-chat audio, reusing the other slot's sources when it already has them.</summary>

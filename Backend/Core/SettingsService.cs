@@ -306,6 +306,10 @@ namespace Segra.Backend.Core
         {
             switch (name)
             {
+                case nameof(Settings.GpuPriority):
+                    OBSService.ApplyGpuPrioritySetting();
+                    break;
+
                 case nameof(Settings.ClipEncoder):
                     Log.Information($"Automatically changing ClipCodec to 'h264' due to ClipEncoder change");
                     settings.ClipCodec = "h264";
