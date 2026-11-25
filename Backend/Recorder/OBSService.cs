@@ -1082,7 +1082,13 @@ namespace Segra.Backend.Recorder
                             || formattedMessage.Contains("Error opening", StringComparison.OrdinalIgnoreCase)
                             || formattedMessage.Contains("os_fopen failed", StringComparison.OrdinalIgnoreCase)
                             || formattedMessage.Contains("Failed to create file", StringComparison.OrdinalIgnoreCase)
-                            || formattedMessage.Contains("No space left", StringComparison.OrdinalIgnoreCase)))
+                            || formattedMessage.Contains("No space left", StringComparison.OrdinalIgnoreCase)
+                            // obs-ffmpeg-mux write failures; OBS 33 reworded the "encoders paused" line
+                            || formattedMessage.Contains("Failed to create process pipe", StringComparison.Ordinal)
+                            || formattedMessage.Contains("Could not write headers for file", StringComparison.Ordinal)
+                            || formattedMessage.Contains("Could not write packet for file", StringComparison.Ordinal)
+                            || formattedMessage.Contains("Failed to create muxer thread", StringComparison.Ordinal)
+                            || formattedMessage.Contains("Could not save buffer because", StringComparison.Ordinal)))
                     {
                         OnReplayMuxFailureLine(formattedMessage);
                     }
@@ -1354,8 +1360,10 @@ namespace Segra.Backend.Recorder
             {
 #if WINDOWS
                 string baseDir = AppContext.BaseDirectory;
-                string obsModulePath = Path.Combine(baseDir, "obs-plugins", "64bit");
-                string obsModuleDataPath = Path.Combine(baseDir, "data", "obs-plugins", "%module%");
+                // OBS 33+ bundles keep each module in core/<module>/
+                bool coreLayout = Directory.Exists(Path.Combine(baseDir, "core"));
+                string obsModulePath = coreLayout ? Path.Combine(baseDir, "core", "%module%") : Path.Combine(baseDir, "obs-plugins", "64bit");
+                string obsModuleDataPath = coreLayout ? Path.Combine(baseDir, "core", "%module%", "data") : Path.Combine(baseDir, "data", "obs-plugins", "%module%");
                 string obsDataPath = Path.Combine(baseDir, "data", "libobs");
                 Log.Information($"OBS runtime paths: data='{obsDataPath}', modules='{obsModulePath}'");
 #else
@@ -3070,6 +3078,12 @@ namespace Segra.Backend.Recorder
                     if (Directory.Exists(obsPluginsPath))
                     {
                         Directory.Delete(obsPluginsPath, true);
+                    }
+
+                    string corePath = Path.Combine(currentDirectory, "core");
+                    if (Directory.Exists(corePath))
+                    {
+                        Directory.Delete(corePath, true);
                     }
                 }
 

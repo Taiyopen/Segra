@@ -19,9 +19,9 @@
       },
       "ObsKit.NET": {
         "type": "Direct",
-        "requested": "[1.5.4, )",
-        "resolved": "1.5.4",
-        "contentHash": "R4/sfPvP1MDj4VahPK/L9Twuao82apKXVKT+7zFEO15Kh8/r56x1swDXihR9zg0A6/q+/ap/t1s5ggYaQwb+2A=="
+        "requested": "[1.7.0, )",
+        "resolved": "1.7.0",
+        "contentHash": "yqJDJUMbVFKJBg9iocodpCJ+rFFZbZCmqoYB39g3eeM36zKbhOaRbub8GIewHbRiG9fG54krT0b++Q/l4zFE1w=="
       },
       "Photino.NET": {
         "type": "Direct",
@@ -192,9 +192,9 @@
       },
       "ObsKit.NET": {
         "type": "Direct",
-        "requested": "[1.5.4, )",
-        "resolved": "1.5.4",
-        "contentHash": "R4/sfPvP1MDj4VahPK/L9Twuao82apKXVKT+7zFEO15Kh8/r56x1swDXihR9zg0A6/q+/ap/t1s5ggYaQwb+2A=="
+        "requested": "[1.7.0, )",
+        "resolved": "1.7.0",
+        "contentHash": "yqJDJUMbVFKJBg9iocodpCJ+rFFZbZCmqoYB39g3eeM36zKbhOaRbub8GIewHbRiG9fG54krT0b++Q/l4zFE1w=="
       },
       "Photino.NET": {
         "type": "Direct",
