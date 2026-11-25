@@ -485,9 +485,10 @@ namespace Segra.Backend.Media
             }
         }
 
+        private const double ObsSdrWhiteNits = 300;
+
         /// <summary>
-        /// Builds the thumbnail -vf chain. HDR sources are tone-mapped from Rec.2100 (PQ/HLG) down
-        /// to Rec.709 SDR so the JPEG is not washed out; SDR sources are only scaled.
+        /// Builds the thumbnail -vf chain. HDR sources get the tone map OBS uses when recording HDR as SDR.
         /// </summary>
         private static string BuildThumbnailVideoFilter(int width, bool isHdr)
         {
@@ -495,8 +496,11 @@ namespace Segra.Backend.Media
             if (!isHdr)
                 return scale;
 
-            return "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709," +
-                   "tonemap=tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p," + scale;
+            string toSdrWhite = (10000 / ObsSdrWhiteNits).ToString(CultureInfo.InvariantCulture);
+            string curve = $"st(0,val/65535*{toSdrWhite});st(1,pow(ld(0)/(ld(0)+1),1/2.4));" +
+                           "if(lte(ld(1),0.04045),ld(1)/12.92,pow((ld(1)+0.055)/1.055,2.4))*65535";
+            return $"zscale=t=linear:npl=10000,format=gbrp16le,lutrgb=r='{curve}':g='{curve}':b='{curve}'," +
+                   "zscale=tin=linear:pin=bt2020:p=bt709:t=iec61966-2-1:m=bt709:r=tv,format=yuv420p," + scale;
         }
 
         private static readonly Regex _streamHeaderRegex = new(
@@ -643,10 +647,14 @@ namespace Segra.Backend.Media
             return await RunAndCaptureOutput(args);
         }
 
+        // Positions tried in order until a frame that is not black is found (tabbed-out game capture is black).
+        private static readonly double[] _thumbnailPositions = { 0.5, 0.25, 0.75, 0.1, 0.9, 0.4, 0.6 };
+        private const double _blackFrameLumaThreshold = 12.0;
+
         /// <summary>
-        /// Generates a thumbnail from a video at the midpoint
+        /// Generates a thumbnail from a video at the midpoint, falling back to other positions when the frame is black
         /// </summary>
-        public static async Task CreateThumbnailFile(string inputFilePath, string outputFilePath, int width = 720, int quality = 9)
+        public static async Task CreateThumbnailFile(string inputFilePath, string outputFilePath, int width = 960, int quality = 6)
         {
             TimeSpan duration = await GetVideoDuration(inputFilePath);
 
@@ -655,22 +663,36 @@ namespace Segra.Backend.Media
                 throw new Exception("Video duration is not available.");
             }
 
-            TimeSpan midpoint = TimeSpan.FromTicks(duration.Ticks / 2);
-            string midpointTime = midpoint.ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture);
-
             bool isHdr = await IsHdrVideo(inputFilePath);
 
-            var arguments = new[]
+            foreach (double position in _thumbnailPositions)
             {
-                "-y",
-                "-ss", midpointTime,
-                "-i", inputFilePath,
-                "-vf", BuildThumbnailVideoFilter(width, isHdr),
-                "-qscale:v", quality.ToString(CultureInfo.InvariantCulture),
-                "-vframes", "1",
-                outputFilePath
-            };
-            await RunSimple(arguments);
+                TimeSpan seek = TimeSpan.FromTicks((long)(duration.Ticks * position));
+                string seekTime = seek.ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture);
+
+                // Writes the JPEG and pipes a tiny grayscale copy of the same frame to measure brightness.
+                var arguments = new[]
+                {
+                    "-y",
+                    "-ss", seekTime,
+                    "-i", inputFilePath,
+                    "-vf", BuildThumbnailVideoFilter(width, isHdr),
+                    "-qscale:v", quality.ToString(CultureInfo.InvariantCulture),
+                    "-vframes", "1",
+                    outputFilePath,
+                    "-vf", "scale=32:18,format=gray",
+                    "-vframes", "1",
+                    "-f", "rawvideo",
+                    "pipe:1"
+                };
+                byte[] gray = await RunAndCaptureOutput(arguments);
+
+                double meanLuma = gray.Length > 0 ? gray.Average(b => (double)b) : 255;
+                if (meanLuma >= _blackFrameLumaThreshold)
+                    return;
+
+                Log.Information("Thumbnail frame at {Position:P0} is black (luma {Luma:F1}), trying next position", position, meanLuma);
+            }
         }
 
         /// <summary>
