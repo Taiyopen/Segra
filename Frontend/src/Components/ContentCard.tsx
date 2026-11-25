@@ -320,8 +320,9 @@ export default function ContentCard({
     if (!isRenaming) return;
     setIsRenaming(false);
     const trimmed = renameValue.trim();
-    const invalidChars = /[<>:"/\\|?*]/;
-    if (!trimmed || invalidChars.test(trimmed)) return;
+    // The backend sanitizes the file name, so titles can keep characters Windows forbids in paths
+    if (!trimmed) return;
+    if (trimmed === (content!.title || content!.fileName || '')) return;
     sendMessageToBackend('RenameContent', {
       FileName: content!.fileName,
       ContentType: type,
