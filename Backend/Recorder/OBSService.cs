@@ -1032,6 +1032,12 @@ namespace Segra.Backend.Recorder
                         continue;
                     }
 
+                    // Per-packet timing warnings flood the log while an encoder catches up
+                    if (formattedMessage.StartsWith("send_off_encoder_packet: Encoder packet timing for PTS", StringComparison.Ordinal)
+                        || (formattedMessage.StartsWith("send_interleaved: Track", StringComparison.Ordinal)
+                            && formattedMessage.Contains("encoder packet timing", StringComparison.Ordinal)))
+                        continue;
+
                     Log.Information($"{(ObsLogLevel)level}: {formattedMessage}");
 
                     if (formattedMessage.Contains("replay_buffer", StringComparison.OrdinalIgnoreCase)
@@ -1338,7 +1344,8 @@ namespace Segra.Backend.Recorder
                             .WithSpeakers(SpeakerLayout.Stereo))
                         .WithLogging((level, message) =>
                         {
-                            try { _logChannel.Writer.TryWrite(((int)level, message)); }
+                            // Some libobs messages end with '\n', which adds a blank line after the log entry
+                            try { _logChannel.Writer.TryWrite(((int)level, message.TrimEnd())); }
                             catch { }
                         });
                 });
