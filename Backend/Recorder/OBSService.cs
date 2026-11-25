@@ -405,6 +405,13 @@ namespace Segra.Backend.Recorder
         private static uint _currentBaseWidth;
         private static uint _currentBaseHeight;
 
+        // libobs renders a frame at this rate even while nothing records
+        private const uint IdleCanvasWidth = 64;
+        private const uint IdleCanvasHeight = 36;
+        private const uint IdleFps = 2;
+        // On the idle canvas with nothing destroyed since its flush
+        private static bool _videoIdle = true;
+
         private static (uint width, uint height) EnsureEvenDimensions(uint width, uint height)
         {
             if (width % 2 != 0)
@@ -1324,8 +1331,8 @@ namespace Segra.Backend.Recorder
                         .ForHeadlessOperation()
 #endif
                         .WithVideo(v => v
-                            .Resolution(1920, 1080)
-                            .Fps(60))
+                            .Resolution(IdleCanvasWidth, IdleCanvasHeight)
+                            .Fps(IdleFps))
                         .WithAudio(a => a
                             .WithSampleRate(44100)
                             .WithSpeakers(SpeakerLayout.Stereo))
@@ -1450,6 +1457,11 @@ namespace Segra.Backend.Recorder
             _currentBaseWidth = baseWidth;
             _currentBaseHeight = baseHeight;
 
+            // Coming from a clean idle canvas there is nothing to flush, and the flush would wait out an idle frame
+            if (!_videoIdle)
+                FlushGraphicsTasks();
+            _videoIdle = false;
+
             Obs.SetVideo(v =>
             {
                 v.BaseResolution(baseWidth, baseHeight)
@@ -1461,6 +1473,47 @@ namespace Segra.Backend.Recorder
                 else
                     v.Sdr();
             });
+        }
+
+        /// <summary>
+        /// Shrinks the main canvas once nothing uses it, so libobs doesn't keep rendering a full-size frame while idle.
+        /// </summary>
+        private static void ResetVideoToIdle()
+        {
+            if (!IsInitialized || _isExiting || _videoIdle)
+                return;
+
+            // The main canvas can't be reset while any slot records, and a start in flight is about to size it
+            if (Volatile.Read(ref _recordingStartsInFlight) > 0 || _alwaysOnBuffer != null || AppState.Instance.HasAnyRecording())
+                return;
+            for (int i = 0; i < MaxSessionSlots; i++)
+            {
+                if (SlotHasPipelineResources(i))
+                    return;
+            }
+
+            try
+            {
+                FlushGraphicsTasks();
+                Obs.SetVideo(v => v
+                    .BaseResolution(IdleCanvasWidth, IdleCanvasHeight)
+                    .OutputResolution(IdleCanvasWidth, IdleCanvasHeight)
+                    .Fps(IdleFps)
+                    .Sdr());
+                _videoIdle = true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"Failed to reset video to idle: {ex.Message}");
+            }
+        }
+
+        // obs_reset_video drops queued graphics tasks, which is where destroyed display captures release their DXGI duplicator
+        // (https://github.com/obsproject/obs-studio/pull/14004)
+        private static void FlushGraphicsTasks()
+        {
+            if (Obs.WaitForDestroyQueue())
+                Obs.QueueTask(ObsTaskType.Graphics, () => { }, wait: true);
         }
 
         /// <summary>Re-creates monitor capture (e.g. after display settings change while not game-hooked).</summary>
@@ -1715,6 +1768,7 @@ namespace Segra.Backend.Recorder
                     ClearAllCapturedWindowDimensions();
                     _isHdrRecording = false;
                     _hdrEncoderId = null;
+                    ResetVideoToIdle();
                     await VrChatVvmwIntegration.FlushDeferredClipsAsync();
                 }
             }
@@ -2398,6 +2452,10 @@ namespace Segra.Backend.Recorder
         public static void DisposeSources(int slot)
         {
             var pl = Pipeline(slot);
+
+            // Destroyed sources queue graphics tasks that the next video reset must flush
+            if (pl.MainScene != null)
+                _videoIdle = false;
 
             lock (_sharedAudioLock)
             {

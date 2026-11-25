@@ -185,6 +185,7 @@ namespace Segra.Backend.Recorder
             _isHdrRecording = false;
             _hdrEncoderId = null;
             AppState.Instance.AlwaysOnBufferActive = false;
+            ResetVideoToIdle();
         }
 
         /// <summary>
