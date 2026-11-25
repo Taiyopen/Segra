@@ -627,7 +627,7 @@ export default function ContentCard({
   return (
     <div
       data-content-filename={content!.fileName}
-      className={`card card-compact bg-base-300 text-gray-300 w-full border border-[#49515b] ${isSelected ? '!outline !outline-1 !outline-primary' : ''} ${isHighlighted ? 'import-pulse' : ''} ${isBeingCompressed ? 'cursor-default opacity-75' : 'cursor-pointer'} ${isSelectionMode ? 'select-none' : ''}`}
+      className={`card card-compact bg-base-300 text-gray-300 w-full ${isSelected ? '!outline !outline-1 !outline-primary' : ''} ${isHighlighted ? 'import-pulse' : ''} ${isBeingCompressed ? 'cursor-default opacity-75' : 'cursor-pointer'} ${isSelectionMode ? 'select-none' : ''}`}
       onClick={(e) => {
         if (isBeingCompressed) return;
         if (!isSelectionMode && !e.ctrlKey) markAsViewed();
@@ -635,7 +635,8 @@ export default function ContentCard({
       }}
       onContextMenu={openContextMenu}
     >
-      <figure className="relative aspect-video bg-black">
+      {/* Draws its own border over a border-colored underlay so the rounded thumbnail corners have no dark seam. */}
+      <figure className="relative aspect-video border border-b-0 border-[#49515b] [background:linear-gradient(#000,#000)_padding-box,linear-gradient(#49515b,#49515b)_border-box]">
         <img
           src={thumbnailPath}
           alt={'thumbnail'}
@@ -692,7 +693,7 @@ export default function ContentCard({
         )}
       </figure>
 
-      <div className="card-body gap-1 pt-2">
+      <div className="card-body gap-1 pt-2 border border-t-0 border-[#49515b] rounded-b-[inherit]">
         <div className="flex justify-between items-center">
           {isRenaming ? (
             <input
