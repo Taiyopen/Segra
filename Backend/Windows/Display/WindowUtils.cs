@@ -126,7 +126,7 @@ namespace Segra.Backend.Windows.Display
 
                 if (attempt < maxAttempts)
                 {
-                    Thread.Sleep(delayMs);
+                    WaitWhilePreRecording(slot, delayMs);
                 }
             }
 
@@ -497,6 +497,22 @@ namespace Segra.Backend.Windows.Display
             return false;
         }
 
+        /// <summary>
+        /// Sleeps up to <paramref name="delayMs"/>, waking early once the slot's pending recording is gone
+        /// (Stop was pressed, the game closed, or Segra is exiting). The callers' loops then see that and exit.
+        /// </summary>
+        private static void WaitWhilePreRecording(int slot, int delayMs)
+        {
+            long deadline = Environment.TickCount64 + delayMs;
+            while (AppState.Instance.GetPreRecording(slot) != null)
+            {
+                long left = deadline - Environment.TickCount64;
+                if (left <= 0)
+                    return;
+                Thread.Sleep((int)Math.Min(left, 100));
+            }
+        }
+
         private static bool GetWindowDimensionsByWindowHandle(IntPtr windowHandle, string? executableFileName, int windowHandleAttempts, int slot, out uint width, out uint height)
         {
             width = 0;
@@ -528,6 +544,12 @@ namespace Segra.Backend.Windows.Display
 
             while (stableWindowDimensionsAttempt < maxStableWindowDimensionsAttempts)
             {
+                if (AppState.Instance.GetPreRecording(slot) == null)
+                {
+                    Log.Information("No longer pre recording, exiting GetWindowDimensions");
+                    return false;
+                }
+
                 stableWindowDimensionsAttempt += 1;
 
                 // Check if OBS captured dimensions are available and match display size (slot 0 only)
@@ -564,7 +586,7 @@ namespace Segra.Backend.Windows.Display
                         Log.Warning($"Failed to find window for executable {executableFileName} after {maxStableWindowDimensionsAttempts} attempts");
                         return false;
                     }
-                    Thread.Sleep(1000);
+                    WaitWhilePreRecording(slot, 1000);
                     continue;
                 }
 
@@ -605,7 +627,7 @@ namespace Segra.Backend.Windows.Display
                             }
 
                             Log.Information($"Window dimensions stable at {width}x{height}, check {stabilityChecks}/{requiredStabilityChecks}");
-                            Thread.Sleep(1000);
+                            WaitWhilePreRecording(slot, 1000);
                         }
                         else
                         {
@@ -622,7 +644,7 @@ namespace Segra.Backend.Windows.Display
                                 : isStandardAspectRatio ? standardRatioChecks : 30;
                             stabilityChecks = 0;
 
-                            Thread.Sleep(1000);
+                            WaitWhilePreRecording(slot, 1000);
                         }
                     }
                     else
@@ -642,7 +664,7 @@ namespace Segra.Backend.Windows.Display
 
                         lastWidth = width;
                         lastHeight = height;
-                        Thread.Sleep(1000);
+                        WaitWhilePreRecording(slot, 1000);
                     }
                 }
                 else
@@ -651,7 +673,7 @@ namespace Segra.Backend.Windows.Display
                     {
                         Log.Information($"Window dimensions are {width}x{height}, waiting for valid size...");
                     }
-                    Thread.Sleep(1000);
+                    WaitWhilePreRecording(slot, 1000);
                 }
             }
 

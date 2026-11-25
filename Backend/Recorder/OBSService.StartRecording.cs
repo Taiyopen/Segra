@@ -208,6 +208,14 @@ namespace Segra.Backend.Recorder
                 if (!AddCaptureSources(slot, pl, eff, fileName, startManually, anotherSlotActive, usesDedicatedCanvas, dedicatedCanvasWidth, dedicatedCanvasHeight, alwaysOn))
                     return false;
 
+                // Stop was pressed (or the game closed) while this start waited for the game window
+                if (!startManually && reservedSlot.HasValue && AppState.Instance.GetPreRecording(slot) == null)
+                {
+                    Log.Information("Start recording for slot {Slot} was cancelled while waiting for the game window.", slot);
+                    CleanupPartialSlot(slot);
+                    return false;
+                }
+
                 // Only the main canvas drives the main program mix. Other slots record from their own canvas.
                 if (!usesDedicatedCanvas)
                     Obs.SetOutputSource(0, pl.MainScene);
@@ -286,6 +294,8 @@ namespace Segra.Backend.Recorder
             catch (Exception ex)
             {
                 Log.Error(ex, "StartRecording failed for slot {Slot}", slot);
+                if (!alwaysOn)
+                    GameDetectionService.PreventRetryRecording = true;
                 // A game may have reserved slot 0 while the always-on buffer was starting; leave its reservation alone
                 CleanupPartialSlot(slot, clearPreRecording: !alwaysOn);
                 return false;
@@ -806,6 +816,8 @@ namespace Segra.Backend.Recorder
                 {
                     string error = pl.SessionOutput.LastError ?? "Unknown error";
                     Log.Error($"Failed to start recording: {error}");
+                    // Stop game detection from retrying every poll until the user switches foreground window
+                    GameDetectionService.PreventRetryRecording = true;
                     Task.Run(() => ShowModal("錄影失敗", "無法開始錄影，詳細原因請查看日誌。", "error"));
                     Task.Run(() => PlaySound("error", 500));
                     ClearPendingPreRecordingForSlot(slot);
@@ -829,6 +841,7 @@ namespace Segra.Backend.Recorder
                     Log.Error($"Failed to start replay buffer (slot {slot}): {error}");
                     if (!alwaysOn)
                     {
+                        GameDetectionService.PreventRetryRecording = true;
                         Task.Run(() => ShowModal("重播緩衝失敗", "無法啟動重播緩衝，詳細原因請查看日誌。", "error"));
                         Task.Run(() => PlaySound("error", 500));
                         ClearPendingPreRecordingForSlot(slot);
