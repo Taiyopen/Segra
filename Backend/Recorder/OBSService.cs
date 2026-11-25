@@ -1452,7 +1452,23 @@ namespace Segra.Backend.Recorder
         /// Configures OBS video settings based on the provided dimensions.
         /// </summary>
         /// <param name="is4by3">True if the content was detected as 4:3 and stretched to 16:9.</param>
-        private static void ResetVideoSettings(out bool is4by3, uint? customFps = null, uint? customOutputWidth = null, uint? customOutputHeight = null, string? customResolution = null)
+        // NVENC, AMF and QSV can't encode H.264 wider than this
+        private const uint MaxHardwareH264Width = 4096;
+
+        /// <summary>Scales a size down to the widest a hardware H.264 encoder can encode; other encoders keep it.</summary>
+        private static (uint Width, uint Height) CapForHardwareH264(uint width, uint height, string? encoderId)
+        {
+            if (width <= MaxHardwareH264Width || encoderId == null
+                || EncoderInfo.Get(encoderId) is not { IsHardware: true, Codec: "h264" })
+                return (width, height);
+
+            uint cappedHeight = (uint)(Math.Round(height * ((double)MaxHardwareH264Width / width) / 4.0) * 4);
+            Log.Information($"Downscaling to {MaxHardwareH264Width}x{cappedHeight}, the widest {encoderId} can encode");
+            return (MaxHardwareH264Width, cappedHeight);
+        }
+
+        /// <param name="encoderId">The recording's video encoder, so hardware H.264 output stays within its width limit.</param>
+        private static void ResetVideoSettings(out bool is4by3, uint? customFps = null, uint? customOutputWidth = null, uint? customOutputHeight = null, string? customResolution = null, string? encoderId = null)
         {
             SettingsService.GetPrimaryMonitorResolution(out uint baseWidth, out uint baseHeight);
 
@@ -1494,6 +1510,8 @@ namespace Segra.Backend.Recorder
 
                 Log.Information($"Downscaling from {baseWidth}x{baseHeight} to {outputWidth}x{outputHeight} (max height: {maxHeight})");
             }
+
+            (outputWidth, outputHeight) = CapForHardwareH264(outputWidth, outputHeight, encoderId);
 
             (baseWidth, baseHeight) = EnsureEvenDimensions(baseWidth, baseHeight);
 

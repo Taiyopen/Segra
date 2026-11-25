@@ -206,6 +206,8 @@ namespace Segra.Backend.Recorder
                         return false;
                     }
 
+                    // A dedicated canvas is encoded at its own size, so it has to fit the encoder too
+                    (windowWidth, windowHeight) = CapForHardwareH264(windowWidth, windowHeight, eff.Codec?.InternalEncoderId);
                     (windowWidth, windowHeight) = EnsureEvenDimensions(windowWidth, windowHeight);
                     dedicatedCanvasWidth = windowWidth;
                     dedicatedCanvasHeight = windowHeight;
@@ -220,7 +222,7 @@ namespace Segra.Backend.Recorder
                     DecideHdrForGlobalCanvas(eff, startManually);
                     var displaySize = startManually ? GetSelectedDisplaySize() : null;
                     ResetVideoSettings(out _, customFps: (uint)eff.FrameRate, customOutputWidth: displaySize?.Width,
-                        customOutputHeight: displaySize?.Height, customResolution: eff.Resolution);
+                        customOutputHeight: displaySize?.Height, customResolution: eff.Resolution, encoderId: GlobalCanvasEncoderId(eff));
                 }
 
                 CreateRecordingScene(slot, pl, dedicatedCanvasWidth, dedicatedCanvasHeight);
@@ -327,6 +329,10 @@ namespace Segra.Backend.Recorder
                 _slotLifecycleLocks[slot].Release();
             }
         }
+
+        // The encoder a start that owns the global canvas records with, after the HDR decision
+        private static string? GlobalCanvasEncoderId(EffectiveRecordingSettings eff) =>
+            _isHdrRecording && _hdrEncoderId != null ? _hdrEncoderId : eff.Codec?.InternalEncoderId;
 
         /// <summary>Picks HDR or SDR for a start that owns the global canvas (slot 0 with no other slot recording).</summary>
         private static void DecideHdrForGlobalCanvas(EffectiveRecordingSettings eff, bool startManually)
@@ -467,7 +473,8 @@ namespace Segra.Backend.Recorder
                         customFps: (uint)eff.FrameRate,
                         customOutputWidth: windowWidth,
                         customOutputHeight: windowHeight,
-                        customResolution: eff.Resolution
+                        customResolution: eff.Resolution,
+                        encoderId: GlobalCanvasEncoderId(eff)
                     );
 
                     var boundsType = is4by3 ? ObsBoundsType.Stretch : ObsBoundsType.ScaleInner;
