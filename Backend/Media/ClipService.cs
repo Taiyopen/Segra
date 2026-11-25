@@ -686,6 +686,12 @@ namespace Segra.Backend.Media
                     filterParts.Add($"[0:a:0]{atrim}[out_a0]");
                     mapParts.Add("-map \"[out_a0]\"");
                 }
+                else if (enabledSourceTracks.Count == 0 && mutedAudioTracks?.Contains(0) != true)
+                {
+                    // Only the Full Mix is enabled: use the source's own mix instead of silence
+                    filterParts.Add($"[0:a:0]{WithAtrim(GetVolumeFilter(audioTrackVolumes, 0), durationStr)}[out_a0]");
+                    mapParts.Add("-map \"[out_a0]\"");
+                }
                 else if (enabledSourceTracks.Count == 0)
                 {
                     extraInputParts.Add(silenceInput);
@@ -806,6 +812,22 @@ namespace Segra.Backend.Media
                                 filterArgs = $"-filter_complex \"{string.Join(";", filterPartsList)}\" ";
                                 mapArgs = "-map 0:v:0 -map \"[mix]\" ";
                             }
+                        }
+
+                        metadataArgs = "-metadata:s:a:0 title=\"Full Mix\" ";
+                    }
+                    else
+                    {
+                        // Every individual track is muted: keep the source's Full Mix
+                        double fullMixVol = mutedAudioTracks?.Contains(0) == true ? 0 : GetTrackVolume(audioTrackVolumes, 0);
+                        if (Math.Abs(fullMixVol - 1.0) > 0.001)
+                        {
+                            filterArgs = $"-filter_complex \"[0:a:0]volume={fullMixVol.ToString(CultureInfo.InvariantCulture)}[vol_0]\" ";
+                            mapArgs = "-map 0:v:0 -map \"[vol_0]\" ";
+                        }
+                        else
+                        {
+                            mapArgs = "-map 0:v:0 -map 0:a:0 ";
                         }
 
                         metadataArgs = "-metadata:s:a:0 title=\"Full Mix\" ";
