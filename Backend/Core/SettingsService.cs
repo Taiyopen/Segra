@@ -19,6 +19,9 @@ namespace Segra.Backend.Core
     internal static class SettingsService
     {
         public static readonly string SettingsFilePath = PathUtils.Normalize(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Segra", "settings.json"));
+        private static readonly string BackupFilePath = SettingsFilePath + ".bak";
+        private static readonly object _saveLock = new();
+        private static string? _lastSavedJson;
 
         public static void SaveSettings(bool force = false)
         {
@@ -41,8 +44,44 @@ namespace Segra.Backend.Core
                     WriteIndented = true
                 });
 
-                File.WriteAllText(SettingsFilePath, json);
-                Log.Information($"Settings saved to {SettingsFilePath}");
+                bool unchanged;
+                lock (_saveLock)
+                {
+                    unchanged = json == _lastSavedJson;
+                    if (!unchanged)
+                    {
+                        // Write a temp file and swap it in, so a crash mid-write can't leave a truncated
+                        // settings.json; the previous file is kept as settings.json.bak
+                        string tempPath = SettingsFilePath + ".tmp";
+                        using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                        using (var writer = new StreamWriter(stream))
+                        {
+                            writer.Write(json);
+                            writer.Flush();
+                            stream.Flush(true);
+                        }
+
+                        bool replaced = false;
+                        if (File.Exists(SettingsFilePath))
+                        {
+                            try
+                            {
+                                File.Replace(tempPath, SettingsFilePath, BackupFilePath);
+                                replaced = true;
+                            }
+                            catch (Exception ex)
+                            {
+                                Log.Warning($"Could not keep a settings backup: {ex.Message}");
+                            }
+                        }
+                        if (!replaced)
+                            File.Move(tempPath, SettingsFilePath, true);
+                        _lastSavedJson = json;
+                    }
+                }
+
+                if (!unchanged)
+                    Log.Information($"Settings saved to {SettingsFilePath}");
             }
             catch (Exception ex)
             {
@@ -55,15 +94,55 @@ namespace Segra.Backend.Core
 
         public static bool LoadSettings()
         {
+            if (File.Exists(SettingsFilePath))
+            {
+                if (TryLoadSettingsFile(SettingsFilePath))
+                    return true;
+
+                try
+                {
+                    File.Move(SettingsFilePath, SettingsFilePath + ".corrupt", true);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning($"Could not move the unreadable settings file aside: {ex.Message}");
+                }
+            }
+
+            if (!File.Exists(BackupFilePath))
+            {
+                Log.Information($"Settings file not found at {SettingsFilePath}. Using default settings.");
+                return false;
+            }
+
+            if (!TryLoadSettingsFile(BackupFilePath))
+                return false;
+
+            Log.Warning($"Settings restored from {BackupFilePath}");
+            return true;
+        }
+
+        // A lock (antivirus, a profile still syncing) must not get a good file set aside as corrupt
+        private static string ReadAllTextWithRetry(string path)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return File.ReadAllText(path);
+                }
+                catch (IOException) when (attempt < 5)
+                {
+                    Thread.Sleep(200);
+                }
+            }
+        }
+
+        private static bool TryLoadSettingsFile(string path)
+        {
             try
             {
-                if (!File.Exists(SettingsFilePath))
-                {
-                    Log.Information($"Settings file not found at {SettingsFilePath}. Using default settings.");
-                    return false;
-                }
-
-                var json = File.ReadAllText(SettingsFilePath);
+                var json = ReadAllTextWithRetry(path);
 
                 var options = new JsonSerializerOptions
                 {
@@ -163,16 +242,18 @@ namespace Segra.Backend.Core
                 Settings.Instance.RunOnStartup = PlatformServices.Startup.GetStartupStatus();
                 AppState.Instance.GpuVendor = GeneralUtils.DetectGpuVendor();
 
-                Log.Information("Settings loaded from {0}", SettingsFilePath);
+                Log.Information("Settings loaded from {0}", path);
 
                 // The file has been read, so forcing this save is safe even though
-                // Program.Main hasn't set hasLoadedInitialSettings yet.
+                // Program.Main hasn't set hasLoadedInitialSettings yet. When this was the backup,
+                // the save also restores settings.json.
                 Settings.Instance.EndBulkUpdateAndSaveSettings(force: true);
                 return true;
             }
             catch (Exception ex)
             {
-                Log.Error($"Failed to load settings: {ex.Message}");
+                Log.Error($"Failed to load settings from {path}: {ex.Message}");
+                Settings.Instance._isBulkUpdating = false;
                 return false;
             }
         }
