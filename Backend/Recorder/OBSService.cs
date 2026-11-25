@@ -2527,6 +2527,7 @@ namespace Segra.Backend.Recorder
                 try
                 {
                     pl.GameCaptureItem.Remove();
+                    pl.GameCaptureItem.Dispose();
                 }
                 catch (Exception ex)
                 {
