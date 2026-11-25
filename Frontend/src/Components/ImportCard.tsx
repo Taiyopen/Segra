@@ -5,12 +5,16 @@ interface ImportCardProps {
 }
 
 export default function ImportCard({ importItem }: ImportCardProps) {
+  const isRecovery = importItem.action === 'recover';
+
   const getStatusText = () => {
     switch (importItem.status) {
       case 'importing':
-        return `匯入中 ${importItem.currentFileIndex}／${importItem.totalFiles}`;
+        return isRecovery
+          ? '復原中'
+          : `匯入中 ${importItem.currentFileIndex}／${importItem.totalFiles}`;
       case 'done':
-        return '匯入完成';
+        return isRecovery ? '復原完成' : '匯入完成';
       case 'error':
         return importItem.message || '匯入失敗';
       default:
