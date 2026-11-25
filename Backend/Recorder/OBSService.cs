@@ -572,6 +572,36 @@ namespace Segra.Backend.Recorder
         public static RecordingMode GetSlotRecordingMode(int slot) =>
             Pipeline(slot).EffectiveSettings?.RecordingMode ?? Settings.Instance.RecordingMode;
 
+        /// <summary>
+        /// Copies the recording's bookmarks that fall inside a saved replay into it, including
+        /// ones integrations add later (e.g. after a round ends).
+        /// </summary>
+        private static async Task AddReplayBookmarks(Recording recording, string fileName, DateTime endedAt)
+        {
+            try
+            {
+                var content = AppState.Instance.Content.FirstOrDefault(c => c.Type == Content.ContentType.Buffer && c.FileName == fileName);
+                if (content == null)
+                    return;
+
+                TimeSpan duration = content.Duration;
+                DateTime startedAt = endedAt - duration;
+
+                List<Bookmark> InReplay(IEnumerable<Bookmark> bookmarks) => bookmarks
+                    .Select(b => new Bookmark { Id = b.Id, Type = b.Type, Subtype = b.Subtype, Time = recording.StartTime + b.Time - startedAt })
+                    .Where(b => b.Time >= TimeSpan.Zero && b.Time <= duration)
+                    .ToList();
+
+                // Subscribe before taking the snapshot so none fall in between; duplicates are skipped by id
+                recording.BookmarkAdded += b => _ = Task.Run(() => ContentService.AddBookmarks(Content.ContentType.Buffer, fileName, InReplay([b])));
+                await ContentService.AddBookmarks(Content.ContentType.Buffer, fileName, InReplay(recording.GetBookmarks()));
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Failed to copy bookmarks into the saved replay");
+            }
+        }
+
         public static async Task<bool> SaveReplayBuffer(int slot = 0)
         {
             var pl = Pipeline(slot);
@@ -584,6 +614,8 @@ namespace Segra.Backend.Recorder
             await ReplayBufferSaveLock.WaitAsync();
             try
             {
+                // The saved replay ends at this moment
+                DateTime requestedAt = DateTime.Now;
                 string? savedPath = await SaveReplayBufferInternalGetPathAsync(slot);
                 if (string.IsNullOrEmpty(savedPath))
                     return false;
@@ -629,6 +661,9 @@ namespace Segra.Backend.Recorder
                 _ = Task.Run(async () => await ContentService.CreateWaveformFile(savedPath, Content.ContentType.Buffer));
 
                 await SettingsService.LoadContentFromFolderIntoState(true);
+
+                if (recording != null)
+                    await AddReplayBookmarks(recording, Path.GetFileNameWithoutExtension(savedPath), requestedAt);
 
                 Log.Information("Replay buffer save process completed successfully (slot {Slot})", slot);
 

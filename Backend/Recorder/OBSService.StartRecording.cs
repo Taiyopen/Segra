@@ -87,8 +87,6 @@ namespace Segra.Backend.Recorder
             if (alwaysOn)
                 eff.RecordingMode = RecordingMode.Buffer;
 
-            bool isReplayBufferMode = eff.RecordingMode == RecordingMode.Buffer;
-
             string fileName = Path.GetFileName(exePath);
 
             // Prevent starting if any of the system, recording or temp drives are almost full.
@@ -276,13 +274,9 @@ namespace Segra.Backend.Recorder
                 Log.Information("Recording started: " + videoOutputPath);
                 GeneralUtils.SetProcessPriority(ProcessPriorityClass.High);
                 SetRecordingGpuPriority(true);
-                if (!isReplayBufferMode)
-                {
-                    _ = GameIntegrationService.Start(GameUtils.GetIgdbIdFromExePath(exePath), name, exePath, slot: slot);
-                }
-                else if (Settings.Instance.GameIntegrations.VrChat.Enabled &&
-                         !string.IsNullOrEmpty(exePath) &&
-                         exePath.EndsWith("VRChat.exe", StringComparison.OrdinalIgnoreCase))
+                // Replay buffer mode runs integrations too, so saved replays get their bookmarks.
+                // The always-on desktop buffer has no game to integrate with.
+                if (!alwaysOn)
                 {
                     _ = GameIntegrationService.Start(GameUtils.GetIgdbIdFromExePath(exePath), name, exePath, slot: slot);
                 }
