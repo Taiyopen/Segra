@@ -236,7 +236,7 @@ namespace Segra.Backend.Media
                 Log.Error(ffEx, "Error extracting and concatenating segments");
                 _ = MessageService.ShowModal(
                     "建立精華失敗",
-                    FFmpegErrors.DescribeForUser(ffEx.ExitCode),
+                    FFmpegErrors.DescribeForUser(ffEx),
                     "error");
                 return false;
             }

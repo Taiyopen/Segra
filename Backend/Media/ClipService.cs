@@ -304,11 +304,10 @@ namespace Segra.Backend.Media
                     string cardError = ex.Message;
                     if (ex is FFmpegException ffEx)
                     {
-                        var (shortMessage, _) = FFmpegErrors.Describe(ffEx.ExitCode);
-                        cardError = shortMessage;
+                        cardError = FFmpegErrors.Summarize(ffEx);
                         _ = MessageService.ShowModal(
                             "建立片段失敗",
-                            FFmpegErrors.DescribeForUser(ffEx.ExitCode),
+                            FFmpegErrors.DescribeForUser(ffEx),
                             "error");
                     }
 
@@ -855,7 +854,8 @@ namespace Segra.Backend.Media
             // The concat demuxer then uses the first clip's stream params for subsequent clips, playing
             // mismatched samples at the wrong rate (the reported "shrunken audio").
             string audioRateArg = targetAudioLayout != null ? "-ar 48000 " : "";
-            string verboseFlag = filterArgs.Length > 0 || extraInputArgs.Length > 0 ? "-v verbose " : "";
+            // Keep the level prefix that FFmpegErrorCollector reads
+            string verboseFlag = filterArgs.Length > 0 || extraInputArgs.Length > 0 ? "-v level+verbose " : "";
             string clipStartStr = startTime.ToString(CultureInfo.InvariantCulture);
             string clipDurationStr = duration.ToString(CultureInfo.InvariantCulture);
 
