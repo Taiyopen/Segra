@@ -63,6 +63,27 @@ namespace Segra.Backend.Recorder
         /// </summary>
         private static bool StartRecordingCore(string name, string exePath, bool startManually, int? pid, int? reservedSlot, bool alwaysOn)
         {
+            bool started = StartRecordingCoreOnce(name, exePath, startManually, pid, reservedSlot, alwaysOn, out string? failedHdrEncoderId);
+            if (started || failedHdrEncoderId == null)
+                return started;
+
+            // Some GPUs list an HDR-capable encoder but can't encode 10-bit, so retry the start in SDR
+            Log.Warning($"Output failed to start with HDR encoder '{failedHdrEncoderId}'; retrying in SDR.");
+            started = StartRecordingCoreOnce(name, exePath, startManually, pid, reservedSlot, alwaysOn, out _);
+            if (!started)
+            {
+                // Failing in SDR as well means HDR wasn't the cause
+                lock (_hdrStartFailedEncoders)
+                    _hdrStartFailedEncoders.Remove(failedHdrEncoderId);
+            }
+            return started;
+        }
+
+        /// <param name="failedHdrEncoderId">Set when the outputs failed to start with an HDR encoder; the slot is cleaned up
+        /// without an error so the caller can retry in SDR.</param>
+        private static bool StartRecordingCoreOnce(string name, string exePath, bool startManually, int? pid, int? reservedSlot, bool alwaysOn, out string? failedHdrEncoderId)
+        {
+            failedHdrEncoderId = null;
             if (!IsOBSInstalled())
             {
                 Log.Information("OBS is not installed. Skipping recording.");
@@ -221,8 +242,9 @@ namespace Segra.Backend.Recorder
                     Obs.SetOutputSource(0, pl.MainScene);
 
                 string encoderId = eff.Codec!.InternalEncoderId;
-                if (_isHdrRecording && _hdrEncoderId != null && slot == 0 && !anotherSlotActive)
-                    encoderId = _hdrEncoderId;
+                string? hdrEncoderId = _isHdrRecording && slot == 0 && !anotherSlotActive ? _hdrEncoderId : null;
+                if (hdrEncoderId != null)
+                    encoderId = hdrEncoderId;
                 Log.Information($"Using encoder: {encoderId}{(_isHdrRecording && slot == 0 && !anotherSlotActive ? " (HDR)" : "")}");
 
                 using var videoEncoderSettings = new ObsKit.NET.Core.Settings();
@@ -237,7 +259,7 @@ namespace Segra.Backend.Recorder
 
                 fileName = pl.HookedExecutableFileName ?? fileName;
 
-                if (!StartOutputs(slot, pl, alwaysOn, out DateTime? startTime))
+                if (!StartOutputs(slot, pl, alwaysOn, hdrEncoderId, out DateTime? startTime, out failedHdrEncoderId))
                     return false;
 
                 // The always-on buffer is not a recording: no card, PiP, tray state, priority boost or integrations
@@ -328,7 +350,14 @@ namespace Segra.Backend.Recorder
                     {
                         string userEncoderId = eff.Codec?.InternalEncoderId ?? string.Empty;
                         string? hdrEncoderId = EncoderInfo.FindHdrCapable(userEncoderId)?.Id;
-                        if (hdrEncoderId != null)
+                        bool hdrEncoderFailedBefore;
+                        lock (_hdrStartFailedEncoders)
+                            hdrEncoderFailedBefore = hdrEncoderId != null && _hdrStartFailedEncoders.Contains(hdrEncoderId);
+                        if (hdrEncoderFailedBefore)
+                        {
+                            Log.Warning($"HDR encoder '{hdrEncoderId}' failed to start earlier; recording in SDR.");
+                        }
+                        else if (hdrEncoderId != null)
                         {
                             _isHdrRecording = true;
                             _hdrEncoderId = hdrEncoderId;
@@ -805,10 +834,24 @@ namespace Segra.Backend.Recorder
         /// Starts the session output, then the replay buffer, playing the start sound once.
         /// Returns false, after showing an error and cleaning up the slot, if either fails to start.
         /// </summary>
-        private static bool StartOutputs(int slot, SessionPipeline pl, bool alwaysOn, out DateTime? startTime)
+        private static bool StartOutputs(int slot, SessionPipeline pl, bool alwaysOn, string? hdrEncoderId, out DateTime? startTime, out string? failedHdrEncoderId)
         {
             startTime = null;
+            failedHdrEncoderId = null;
             bool hasPlayedStartSound = false;
+
+            // An HDR start that fails is retried in SDR by the caller, so it shows no error and keeps the reservation
+            bool DeferToSdrRetry(out string? failedEncoderId)
+            {
+                failedEncoderId = null;
+                if (hdrEncoderId == null)
+                    return false;
+                lock (_hdrStartFailedEncoders)
+                    _hdrStartFailedEncoders.Add(hdrEncoderId);
+                failedEncoderId = hdrEncoderId;
+                CleanupPartialSlot(slot, clearPreRecording: false);
+                return true;
+            }
 
             if (pl.SessionOutput != null)
             {
@@ -816,6 +859,8 @@ namespace Segra.Backend.Recorder
                 {
                     string error = pl.SessionOutput.LastError ?? "Unknown error";
                     Log.Error($"Failed to start recording: {error}");
+                    if (DeferToSdrRetry(out failedHdrEncoderId))
+                        return false;
                     // Stop game detection from retrying every poll until the user switches foreground window
                     GameDetectionService.PreventRetryRecording = true;
                     Task.Run(() => ShowModal("錄影失敗", "無法開始錄影，詳細原因請查看日誌。", "error"));
@@ -839,6 +884,9 @@ namespace Segra.Backend.Recorder
                 {
                     string error = pl.BufferOutput.LastError ?? "Unknown error";
                     Log.Error($"Failed to start replay buffer (slot {slot}): {error}");
+                    // A session output that already started means the encoder works, so HDR isn't the cause
+                    if (pl.SessionOutput == null && DeferToSdrRetry(out failedHdrEncoderId))
+                        return false;
                     if (!alwaysOn)
                     {
                         GameDetectionService.PreventRetryRecording = true;

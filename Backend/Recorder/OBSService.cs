@@ -521,6 +521,8 @@ namespace Segra.Backend.Recorder
 
         private static bool _isHdrRecording;
         private static string? _hdrEncoderId;
+        // HDR encoders that failed to start (e.g. no 10-bit support); later starts go straight to SDR. Locked on itself.
+        private static readonly HashSet<string> _hdrStartFailedEncoders = new(StringComparer.OrdinalIgnoreCase);
 #if WINDOWS
         private const int HdrWindowWaitAttempts = 120;
         private const int HdrWindowWaitDelayMs = 500;
