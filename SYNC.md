@@ -1,10 +1,10 @@
 # 上游與 Fork 功能追蹤
 
 - **Fork HEAD 基準**：已合入 upstream `v1.7.0`（`d4f71ec`，2026-08-06）
-- **現況目標**：穩定版 `upstream/v1.8.1`（`1679d3d`，2026-09-22 打 tag，Release 頁 2026-09-26 發佈）；使用者指定加看 beta `upstream/v1.9.0-beta.2`（`1f85493`，2026-09-26），見最後一段
+- **現況目標**：穩定版 `upstream/v1.9.8`（`3f41627`，2026-11-07）。v1.9.0 穩定版已包含之前加看的 beta.1～beta.3
 - **Tag 命名**：上游 tag 在本機一律抓成 `upstream/<tag>`（`remote.upstream.fetch` 加了 `+refs/tags/*:refs/tags/upstream/*`、`tagOpt --no-tags`）。沒有前綴的 `v1.9.x` 是 **fork 自己**的 release。本表寫的版本號（v1.7.1、v1.8.0…）都指上游
 - **對齊方式**：挑功能移植，禁止整包 merge（見 `.claude/skills/upstream-sync/SKILL.md`）
-- 2026-09-27 fetch：相對 `upstream/v1.8.1` 超前 789、落後 100 commit；`upstream/main` 停在 `v1.9.0-beta.2`（比 v1.8.1 多 7 commit）
+- 2026-11-24 fetch：相對 `upstream/v1.9.8` 超前 844、落後 224 commit；`upstream/main` 停在 `v2.0.0-beta.13`（比 v1.9.8 多 70 commit，暫不追）。使用者電腦連不上 GitHub，這次在雲端抓上游
 
 狀態：`已追上` / `未合` / `跳過` / `進行中`
 
@@ -47,11 +47,15 @@
 
 | 組 | 內容 | 建議 |
 |---|---|---|
-| ObsKit.NET 升級 | fork 還在 `1.5.4`，上游 v1.8.x 是 `1.6.1`（`2cf4d04`→`9785b4e`→`d82d1fa` 逐步升） | 顯卡重建（`d82d1fa`）一定要 1.6.1；其他大改（window capture、常駐回放）也建議先升。**當成獨立一步**：只升套件＋編譯＋smoke 雙槽／PiP／VVMW，確認沒事再搬功能 |
+| ObsKit.NET 升級 | 2026-11-25 已升到 `1.7.0`（`8a8ecfc`，`sync/v1.9.8-5-obs`），一次跳過上游中間的 1.5.7／1.6.0／1.6.1。對 fork 是純新增，只拿掉 fork 沒用到的 `MfAac` 音訊編碼器型別 | 顯卡重建（`d82d1fa`）現在可以做了（還要它的 `RecorderHealthService`）。升級後還沒在 Windows 上 smoke 雙槽／PiP／VVMW，併進 main 前要做 |
 | 「hook 失敗改 window capture」家族 | `d111c2a`（v1.8.0 ★★★）改掉遊戲音訊來源與語音靜音切換 | 做了它之後，`6773ffc`（語音 mute race）、`4277bf5`（遊戲音訊 setup race）就不用搬；beta 的「OBS Studio 讓出 hook」也要它才有意義 |
-| OBS 內建包家族 | 32.2.1→32.2.2、`32.2.2-segra`（拿掉 6 軌上限＋熱鍵不嚴格比對修飾鍵）、v1.8.1 的 FFmpeg 9.0.2 | 一次換成 **v1.8.1 的 `OBS 32.2.2-segra.zip`**，不要逐版合 zip |
+| OBS 內建包家族 | 上游已換到 **OBS 33.0.0**（`96766be`，模組改放 `core/<module>/`），`32.2.2-segra` 改名回 `32.2.2`；33.0.1 加了又拿掉（`e0851d7` `65866a3`）。依程式看，App 是照 `segra.tv/api/obs/versions` 的清單從上游 repo 下載 OBS 包（`OBSService.CheckIfExistsOrDownloadAsync`），**不讀 fork 的 `Obs/` 資料夾**，所以 zip 本身不用搬 | 2026-11-25 相容性改動都在 `sync/v1.9.8-5-obs`：`core/` 模組路徑（`8a8ecfc`）、新 NVENC id＋migration 0021（`a5ce4aa`）、FFmpeg 9 不認的 NVENC 剪輯 preset＋migration 0020（`e081ce9`）、QSV（`7644913`）。fork 的版本號是 1.10.x，比上游高，segra.tv 清單對它跟對上游 v1.9.8 一樣，所以新裝或換版時很可能直接拿到 OBS 33：這批沒併進 main 前，新裝的 fork 可能載不到 OBS 模組 |
 | 前端舊設定蓋回後端 | fork `f4c7870` 起，前端送來的每個設定都會套用 | `lastWindowState` 要列為後端專屬（`e6bab8c`）、遊戲整合開關不要再送整份設定（v1.8.1 小修）。這兩個不先修，資料夾回退、編碼器回退這類「後端自己改設定」的功能都可能被前端舊值蓋回。**另外：** fork 的 `updateSettings`（`SettingsContext.tsx:70`～`:91`）每次都送**整份設定**，只要有一個視窗（例如 PiP 窗）手上的設定是舊的，改任何一項都可能把別的設定蓋回舊值。短期：PiP 上的操作一律走專用訊息，不用 `updateSettings`；長期：把 `updateSettings` 改成只送有變的欄位（可另開一項） |
 | content id 專案 | `eeb6df1` `c15d3b0` | 上游之後很多媒體改動都建在它上面（例如 `260b538` 的自動高光）。fork 還用檔名，搬那些改動時要換回檔名寫法 |
+| 熱鍵檔名對照 | 上游 `1137f29` 把 keybind 改名 hotkey（fork 未合）：上游 `HotkeyCaptureService.cs` = fork `KeybindCaptureService.cs`；上游 `HotkeysSection.tsx` = fork `KeybindingsSection.tsx` | 上游改到這兩個檔時，到 fork 的舊檔名找 |
+| 介面中文化 | fork `cd35582` 起介面是繁中 | 上游新增的 UI 文字一律照 `.claude/rules/ui-language.md` 翻，不要照抄英文 |
+| 「全部槽都停了」判斷 | 上游只有一條錄影管線，很多新功能用「`Recording == null`」判斷閒置 | fork 用 `OBSService.IsRecorderIdle`（`6a1f089`）：沒有任何槽在錄影、預錄、開錄或停錄，且常駐重播緩衝沒在跑。GPU 優先權還原、閒置 canvas、睡眠停錄、閒置自動更新都用同一個條件 |
+| Embedded metadata | 上游 `06ec822` `b5383e3` 把遊戲、標題、書籤寫進影片檔本身，之後的修復（`53c1728`）、匯入都建在它上面 | fork 暫不做（會用 migration 改寫所有既有影片，待剪輯、外部庫要另外想）。搬那些修正時只抽需要的小函式（例如 `IsUnfinishedFragmented` 放進 `Mp4BoxReader`） |
 
 ---
 
@@ -114,7 +118,7 @@
 | 剪輯／上傳背景封面 | `d36320c` | 未合 | v1.7.2：**UI**：剪輯與上傳卡片用原始錄影縮圖當背景封面。 | 上傳外觀 | **可做，不急（建議降 ★）。** 純 UI；`FileUtils` 新函式照抄，`ClippingCard`／`UploadCard` 手移。要確認待剪輯、外部庫影片拿得到縮圖 | video.tsx、Upload |
 | 卡片虛擬化／placeholder | `b2f3e31` `2e4f084` | 未合 | v1.7.1：**Performance**：影片庫略過畫面外卡片的繪製以提升 FPS。 | 列表效能 | **要。** 只搬第二個 commit 的做法（IntersectionObserver 佔位）；第一個的 `content-visibility` 上游自己已經放棄。`ContentCard` 是熱檔，fork 卡片有待剪輯按鈕與框選，手移；`ContentPage` 只加 2 行 | `ContentCard` |
 | 儲存空間 meter UI | `49a500f` | 未合 | v1.7.1：**Storage**：更新儲存用量 meter。 | 你們已有 GB 數字，這是 UI | **可做（建議降 ★）。** `StorageUsageMeter.tsx` 新檔照抄；fork 的 `StorageSettingsSection` 多了自己的欄位，要手接。跟 v1.8.1 的「資料夾輸入框」修正是同一檔，一起做 | StorageSettings |
-| OBS 32.2.1→32.2.2（含 ffmpeg 9） | `c21af58` `b2ec7e1` `d82a694` `ae5ead8` | 未合 | Release 未列（Windows bundle）。Linux 那條在 v1.7.5。v1.8.0 另有 `32.2.2-segra` 改版 zip。 | 最終只要 **32.2.2**，別逐版合 zip；合 OBS 時對 v1.8.0 那一列 | **要，但跳過這幾個 commit，直接用 v1.8.1 的 `OBS 32.2.2-segra.zip`**（見相依「OBS 內建包家族」）。要確認 fork 的 OBS 版本挑選（`SelectedOBSVersion`）認得 `-segra` 後綴 | bundle＋OBS 路徑 |
+| OBS 32.2.1→32.2.2（含 ffmpeg 9） | `c21af58` `b2ec7e1` `d82a694` `ae5ead8` | 跳過 | Release 未列（Windows bundle）。Linux 那條在 v1.7.5。v1.8.0 另有 `32.2.2-segra` 改版 zip。 | 最終只要 **32.2.2**，別逐版合 zip；合 OBS 時對 v1.8.0 那一列 | **要，但跳過這幾個 commit，直接用 v1.8.1 的 `OBS 32.2.2-segra.zip`**（見相依「OBS 內建包家族」）。要確認 fork 的 OBS 版本挑選（`SelectedOBSVersion`）認得 `-segra` 後綴。2026-11-25 跳過：App 從 segra.tv 清單下載 OBS，不用合 zip（見相依「OBS 內建包家族」）。 | bundle＋OBS 路徑 |
 | 錄影前先 hook game capture | `39541b4` | 未合 | v1.7.1：**Recording**：改為錄影開始前先 hook game capture。 | 少黑屏；必須手移進雙槽 `StartRecording` | **要。** fork 的 ObsKit 1.5.4 已經有 `SetHookRate`，不用等升級。手移到 `OBSService.StartRecording.cs` 的 `AddCaptureSources` 之後；要用該槽自己的 `Pipeline(slot).GameCapture`，不要用全域。順便帶 beta `2aa9c75` 的小修：背景恢復 hook 速度時要確認還是同一個來源 | `OBSService` |
 | 語音 mute race | `6773ffc` | 未合 | v1.7.4：**Voice Chat**：修 race，遊戲在錄影 setup 期間 hook 時語音軟體可能一直靜音。 | 穩定性；手移進雙槽 | **看 `d111c2a` 做不做。** 要做 window capture 那個大項 → 這列跳過（上游之後整個拿掉靜音切換）。短期不做 → 值得先搬，小改：`OBSService.cs:2022` 附近改成「建立時先靜音，再依目前是否已 hook 決定」 | `OBSService` |
 | 高光自動建立／音訊重複 | `260b538` | 未合 | v1.7.4：**Highlights**：修錄影結束後高光沒自動建立。**Highlights**：修高光裡遊戲與語音音訊重複。 | 修高光 | **只要一半。**「沒自動建立」是上游改用 content id 之後才出的 bug，fork 還用檔名（`AiService.CreateHighlight(fileName)`），不需要。「音訊重複」要：`HighlightService` 加 `-map 0`（跟 `8165cf5` 一起做）；desktop 音源若遊戲已經 hook 就一開始靜音（fork 還有同樣的靜音切換） | HighlightService＋OBSService |
@@ -164,7 +168,7 @@
 | 設定 UI polish | `2ce536b`（設定） `ee8fc31` | 未合 | v1.7.5：**Settings**：整理設定 UI，並改善 video settings 版面。 | 預覽幀率那半已拆到 ★★★ | **可做（建議降 ★）。** 純前端，但 fork 設定頁加了很多自己的欄位。建議跟 beta 的「keybind 改名、說明文字」一次做完，不要改兩次 | Settings、VideoSettingsSection |
 | 高光音軌名稱／進度 | `8165cf5` `883ab25` | 未合 | v1.7.5：**Highlights**：修高光在外部編輯器／播放器裡丟失獨立音軌與名稱。 | 進度列恢復那半 Release 未列 | **要。** fork 的 `HighlightService` 跟上游只差約 20 行，可以先試 cherry-pick；跟 `260b538` 的 `-map 0` 一起做 | HighlightService |
 | 更新卡可關閉 | `d4fe43a` `57ba294` | 未合 | v1.7.5：**UI**：更新卡可關閉。 | | **要，可直接 pick。** fork 這兩個檔跟上游改之前一模一樣 | UpdateCard |
-| 閒置自動安裝更新 | `6c966b6` | 未合 | v1.8.0：**Updates**：下載完的更新在閒置時自動靜默安裝；預設開啟，進階設定可關。 | | **可做。** fork 自己發 release（`Taiyopen/Segra`），對你的使用者有用。「閒置」判斷要加上 fork 狀態：任一槽在錄、VVMW 正在剪、PiP 開著都不算閒置 | `Program.cs`、UpdateService |
+| 閒置自動安裝更新 | `6c966b6` | 已追上 | v1.8.0：**Updates**：下載完的更新在閒置時自動靜默安裝；預設開啟，進階設定可關。 | | **可做。** fork 自己發 release（`Taiyopen/Segra`），對你的使用者有用。「閒置」判斷要加上 fork 狀態：任一槽在錄、VVMW 正在剪、PiP 開著都不算閒置。2026-11-25 已追上（`6a1f089`，連同 v1.9.8 的 `6fbc146`，拿掉開關）：閒置＝`IsRecorderIdle`、主窗與 PiP 窗都關著、沒有剪輯／高光／上傳／匯入／壓縮／修復／migration、VVMW 沒在等檔。常駐重播緩衝開著時仍要按手動安裝。 | `Program.cs`、UpdateService |
 | 拿掉 6 軌上限（改版 OBS zip） | `3e48919` `0c95ab6` | 未合 | v1.8.0：**Audio Tracks**：拿掉六軌音訊上限。 | 改 `32.2.2-segra` bundle；fork 已有多軌 | **6 軌夠用就跳過。** 要做：換 OBS 包（見相依），`AudioTrackLayout.MaxTracks = 6` 和遮罩 `0x3F` 寫死，要改成讀 `ObsAudioTrackLimit.Value`（新檔照抄），前端軌道勾選 UI 也寫死 6 | `OBSService`；與 OBS 32.2.2 列對過 |
 | CS2／Dota 開錄不補舊擊殺書籤 | `dabccc8` | 未合 | v1.8.0：**Counter-Strike 2 & Dota 2**：修錄影開始前就已發生的擊殺／死亡仍被打成書籤。 | | **要，可試 cherry-pick。** fork 兩個檔只差 15 行 | 遊戲整合 |
 | 熱鍵可帶額外修飾鍵 | `5f0e897` `8462d3f` | 未合 | v1.8.0：**Hotkeys**：綁定組合之外多按其他鍵仍會觸發。 | | **不用搬程式。** 上游先加 `ObsStrictModifiers.cs` 又刪掉，實際效果做進了改版的 `OBS 32.2.2-segra` 包，換 OBS 包就有 → 併入「OBS 內建包家族」 | `OBSService` |
@@ -187,21 +191,21 @@
 
 | 功能 | 上游 | 星 | 狀態 | Release | 建議（要不要改／怎麼改） | 碰撞 |
 |---|---|---|---|---|---|---|
-| 編碼器消失時自動換一個 | `0dce1c4` `3436526`＋`3dd1b85` 的 PresetsService 段 | ★★★ | 未合 | v1.8.1：**Recording**：已存的編碼器不存在時（例如換了顯卡）不再錄不起來，改用可用的編碼器並跳提示。 | **要，手移。** fork `OBSService.cs:2926` 只在設定是空的時候選預設值，換顯卡後會錄不起來。改成「是空的，或不在 `AppState.Instance.Codecs` 裡」都重選，然後跳提示、存檔、`SendSettingsToFrontend`。fork 的 `SettingsService` 寫法不同，要在 `CanApplySetting` 的 `case nameof(Settings.Codec)` 加「不在清單就拒絕」，並確認被拒後前端下拉會跳回原值。`PresetsService.cs:110` 換編碼器時要一起重選 codec | `OBSService`、SettingsService、PresetsService |
-| 縮圖不再全黑 | `c60d472` | ★★★ | 未合 | v1.8.1：**Thumbnails**：遊戲切到背景時縮圖不再全黑；第一張是黑的就改挑別的時間點。 | **要，可直接 pick。** fork 的 `CreateThumbnailFile` 跟上游改之前一樣，`RunAndCaptureOutput` 也在，不是熱檔。瀏覽影片、外部庫一起受惠 | FFmpegService |
+| 編碼器消失時自動換一個 | `0dce1c4` `3436526`＋`3dd1b85` 的 PresetsService 段 | ★★★ | 進行中 | v1.8.1：**Recording**：已存的編碼器不存在時（例如換了顯卡）不再錄不起來，改用可用的編碼器並跳提示。 | **要，手移。** fork `OBSService.cs:2926` 只在設定是空的時候選預設值，換顯卡後會錄不起來。改成「是空的，或不在 `AppState.Instance.Codecs` 裡」都重選，然後跳提示、存檔、`SendSettingsToFrontend`。fork 的 `SettingsService` 寫法不同，要在 `CanApplySetting` 的 `case nameof(Settings.Codec)` 加「不在清單就拒絕」，並確認被拒後前端下拉會跳回原值。`PresetsService.cs:110` 換編碼器時要一起重選 codec。2026-11-25 大半已做（`a5ce4aa`）：編碼器清單載好、migration 跑完後，存的編碼器不在 `AppState.Instance.Codecs` 就改用預設並存檔、送前端；真的換了編碼器才跳提示（只是 NVENC 改 id 不跳）。還沒做：`CanApplySetting` 拒絕不在清單的 codec、`PresetsService` 換編碼器時一起重選。 | `OBSService`、SettingsService、PresetsService |
+| 縮圖不再全黑 | `c60d472` | ★★★ | 已追上 | v1.8.1：**Thumbnails**：遊戲切到背景時縮圖不再全黑；第一張是黑的就改挑別的時間點。 | **要，可直接 pick。** fork 的 `CreateThumbnailFile` 跟上游改之前一樣，`RunAndCaptureOutput` 也在，不是熱檔。瀏覽影片、外部庫一起受惠。2026-11-25 已追上（`9baf2ca`，跟 v1.9.x 的縮圖修正一起）。 | FFmpegService |
 | 安裝時一併裝 VC++ runtime | `05ece84` | ★★★ | 已追上 | v1.8.1：**Installer**：安裝時一併安裝 Visual C++ runtime，修正全新 Windows 上錄影元件默默載入失敗。 | **要，可直接 pick。** fork 自己用 CI 發 `Segra-win-Setup.exe`，這條直接影響新裝的使用者；只改兩個 workflow 的 `--framework webview2` → `webview2,vcredist143-x64`。2026-09-27 已追上：cherry-pick 並同步改 `pack-local.md`（fork 實際用本機打包） | `.github/workflows` |
-| OBS 包升到 FFmpeg 9.0.2 | `9597aff` | ★★ | 未合 | v1.8.1：**OBS**：OBS 32.2.2 build 更新到 FFmpeg 9.0.2，修 #214（剪輯建立問題）。 | **要，但不單獨合。** 併入「OBS 內建包家族」，直接用這一版的 `OBS 32.2.2-segra.zip` | bundle |
+| OBS 包升到 FFmpeg 9.0.2 | `9597aff` | ★★ | 跳過 | v1.8.1：**OBS**：OBS 32.2.2 build 更新到 FFmpeg 9.0.2，修 #214（剪輯建立問題）。 | **要，但不單獨合。** 併入「OBS 內建包家族」，直接用這一版的 `OBS 32.2.2-segra.zip`。2026-11-25 跳過：zip 不用合（見相依「OBS 內建包家族」）；FFmpeg 9 的剪輯相容性在 `e081ce9`。 | bundle |
 | 各處小 bug 修正 | `3dd1b85` `1679d3d` | ★★★ | 未合 | v1.8.1：**Stability**：修正設定、上傳、影片播放器、遊戲偵測裡幾個少見情況的 bug。 | **不要整包 pick。** Release 頁只寫一條，但裡面有二十幾個小修正，兩個 commit 都碰熱檔（`MessageService`、`video.tsx`），fork 的設定頁也拆成不同檔。拆項見下表 | 見下表 |
 
 ### 「Stability」拆項
 
 | 小項 | 星 | 建議（要不要改／怎麼改） |
 |---|---|---|
-| 儲存設定的資料夾輸入框改成離開欄位才送出 | ★★★ | **要。** fork `StorageSettingsSection.tsx:187`／`:212` 每打一個字就送一次 `ContentFolder`，每次都跑搬資料夾檢查（`StorageWarningService`）。照上游改成先存本地、離開欄位或按 Enter 才送 |
+| 儲存設定的資料夾輸入框改成離開欄位才送出 | ★★★ | **要。** fork `StorageSettingsSection.tsx:187`／`:212` 每打一個字就送一次 `ContentFolder`，每次都跑搬資料夾檢查（`StorageWarningService`）。照上游改成先存本地、離開欄位或按 Enter 才送（2026-11-25：上游之後的 `6a5093a` 手打路徑驗證與快取搬移已做，`047e515`；離開欄位才送出還沒做） |
 | 遊戲整合開關改用 `updateSettings` | ★★★ | **要。** fork `GameIntegrationsSection.tsx:186` 還把整份舊設定送出去；`f4c7870` 之後後端會照單全收，等於把其他設定蓋回舊值 |
 | 高光優先用 `content.FilePath` 找原始檔 | ★★★ | **要，對 fork 更重要。** 待剪輯、外部庫的檔不在「內容資料夾／類型／遊戲」底下，`HighlightService.cs:63` 會找不到來源。順便看 `ClipService.cs:113`／`:931` 有沒有同樣問題 |
 | 本機檔案伺服器只對本機網頁開放讀取（CORS），且只收完整路徑 | ★★★ | **要（安全性）。** WebSocket 那邊 fork 已做。`ContentServer.cs` 還有 4 處 `Access-Control-Allow-Origin: *`（上游只有 2 處），全換掉，沿用 fork 現有的 `MessageService.IsLocalOrigin`，不要再寫一份。`ValidateUserPath` 加「必須完整路徑」前，先確認瀏覽影片、外部庫送的都是完整路徑 |
-| 設定檔先寫暫存再改名、加鎖；讀檔容許註解與尾逗號 | ★★★ | **要，照抄。** `SettingsService.cs:44`／`:76`。雙槽時寫設定更頻繁，寫到一半斷電整份設定就壞 |
+| 設定檔先寫暫存再改名、加鎖；讀檔容許註解與尾逗號 | ★★★ | **要，照抄。** `SettingsService.cs:44`／`:76`。雙槽時寫設定更頻繁，寫到一半斷電整份設定就壞（2026-11-25 已做，`8e3d8f4`：連同上游之後的 `c6286f2` 壞檔備份還原、`cc20a3f` 沒變就不寫） |
 | 偵測音訊裝置／螢幕的計時器加 try/catch | ★★★ | **要，照抄。** `AppState.cs:554`／`:565`；計時器裡的錯誤沒人接，會讓整個程式閃退 |
 | 複製到剪貼簿的執行緒加 try/catch | ★★ | **要，照抄。** `WindowsPlatform.cs:165`，理由同上 |
 | 上傳不再 10 分鐘逾時 | ★★ | **要，一行。** `UploadService.cs:19`；大檔傳超過 10 分鐘會被中斷 |
@@ -220,7 +224,7 @@
 
 ---
 
-## 未合：v1.9.0-beta（使用者指定加看）
+## 未合：v1.9.0-beta（已併入穩定 v1.9.0）
 
 2026-09-27 納入。**beta，上游之後可能還會改**；Release 欄用 beta Release 頁。
 
@@ -228,8 +232,8 @@
 |---|---|---|---|---|---|---|
 | 常駐回放暫存 | `2aa9c75` | ★★★ | 已追上 | v1.9.0-beta.1（beta）：**Replay Buffer**：新增可選的常駐回放暫存，沒有遊戲或手動錄影時持續錄顯示器。 | **值得，但要為雙槽重新設計。** 上游只有一條錄影管線：開錄前先停常駐暫存、錄完再開回來，設定一改就重啟。fork 建議：沿用「有錄影就停」，但條件改成「任一槽在錄」；常駐暫存固定用 slot 0，存檔熱鍵在沒有槽錄影時存它（`SaveReplayBuffer(slot)` 要認得）；呼叫點（設定存檔、螢幕變化、停錄後）照上游 `SyncAlwaysOnBuffer`。要確認：跟 VVMW 的 replay-tail 會不會搶同一個 buffer。已決定：不顯示錄影卡；PiP 手動開時顯示「桌面重播緩衝中」。它不走磁碟空間檢查（暫存在記憶體），這點照上游。**使用者指定要做，見下方實作計畫 B**。2026-09-27 已追上（`b3cd1c5`，fork v1.10.0）；上游的 OBS Studio 讓出 hook 沒做 | **熱檔** `OBSService`、SettingsService、`menu.tsx` |
 | 錄影中可改設定、下次生效 | `d44f902` | ★★★ | 已追上 | v1.9.0-beta.1（beta）：**Settings**：錄影中不再鎖住錄影設定，改動從下一次錄影開始生效。 | **要，fork 比上游更需要**：雙槽常常有一槽在錄，設定幾乎一直鎖著。前端拿掉 `disabled={isRecording}`（CaptureMode／Video／GameIntegrations／AudioDevices），加 `PendingRecordingSettingsBanner`＋`usePendingRecordingSettings`（照抄）。後端每槽開錄時存 `StartSettings`；上游用全域 `_recordingAudioOutputMode`，fork 放進 `SessionPipeline`。要先確認 fork 錄影中改音訊裝置會不會即時動到正在錄的槽。**使用者指定要做，見下方實作計畫 A**。2026-09-27 已追上（`e8b5285`，fork v1.10.0）；快照多了 fork 自己的音軌與擷取方式欄位 | `OBSService`、`MessageService`、設定頁 |
-| OBS Studio 直播／錄影時讓出遊戲 hook | `e6d1a32` `1f85493` `fc3f8a0` | ★★ | 未合 | v1.9.0-beta.1（beta）：**Game Capture**：OBS Studio 在直播或錄影時略過 hook，兩邊不再衝突。**Recording**：修開錄時短暫顯示 window capture 而不是顯示器擷取。v1.9.0-beta.2（beta）：**Game Capture**：切回遊戲時也檢查 OBS Studio，遊戲中開始直播會把 hook 交給 OBS Studio。**Game Capture**：切回遊戲時若 Segra 沒 hook 就重試（OBS Studio 在直播或 hook 被別的程式佔住時除外）。**Game Capture**：修 hook 已被別的程式（例如 OBS Studio 預覽）佔住時 Segra 一直重試。 | **你會同時開 OBS Studio 直播才有用。** 依賴 `d111c2a`（讓出 hook 後要靠 window capture 撐畫面），沒做那個就只剩顯示器擷取。`ObsStudioOutput.cs` 新檔可照抄；`OBSService` 部分手移進雙槽（每槽各自讓出／重試）。`fc3f8a0` 只在 `d111c2a` 之後有意義 | **熱檔** `OBSService`、`GameDetectionService` |
-| 被刪掉的版本自動降回最新版 | `f9fa064` | ★★ | 未合 | v1.9.0-beta.1（beta）：**Updates**：使用者裝的版本被刪掉時，改回最新發佈的版本。 | **要，小改。** fork 自己發 release，刪掉有問題的版本後，裝到壞版的人能自動回到最新版。`UpdateService.cs` 照抄（fork 行號不同，手移） | UpdateService |
+| OBS Studio 直播／錄影時讓出遊戲 hook | `e6d1a32` `1f85493` `fc3f8a0` `72d89c0` | ★★ | 未合 | v1.9.0-beta.1（beta）：**Game Capture**：OBS Studio 在直播或錄影時略過 hook，兩邊不再衝突。**Recording**：修開錄時短暫顯示 window capture 而不是顯示器擷取。v1.9.0-beta.2（beta）：**Game Capture**：切回遊戲時也檢查 OBS Studio，遊戲中開始直播會把 hook 交給 OBS Studio。**Game Capture**：切回遊戲時若 Segra 沒 hook 就重試（OBS Studio 在直播或 hook 被別的程式佔住時除外）。**Game Capture**：修 hook 已被別的程式（例如 OBS Studio 預覽）佔住時 Segra 一直重試。v1.9.0：**Game Capture**：OBS Studio 直播或錄影時，Segra 把遊戲 hook 讓給它。**Recording**：修開錄時短暫顯示 window capture 而不是顯示器擷取。v1.9.8：**Game Capture**：修 Segra 已在擷取的遊戲，OBS Studio 抓不到。 | **你會同時開 OBS Studio 直播才有用。** 依賴 `d111c2a`（讓出 hook 後要靠 window capture 撐畫面），沒做那個就只剩顯示器擷取。`ObsStudioOutput.cs` 新檔可照抄；`OBSService` 部分手移進雙槽（每槽各自讓出／重試）。`fc3f8a0` 只在 `d111c2a` 之後有意義 | **熱檔** `OBSService`、`GameDetectionService` |
+| 被刪掉的版本自動降回最新版 | `f9fa064` | ★★ | 未合 | v1.9.0-beta.1（beta）：**Updates**：使用者裝的版本被刪掉時，改回最新發佈的版本。v1.9.0：**Updates**：使用者裝的版本被刪掉時，改回最新發佈的版本。 | **要，小改。** fork 自己發 release，刪掉有問題的版本後，裝到壞版的人能自動回到最新版。`UpdateService.cs` 照抄（fork 行號不同，手移） | UpdateService |
 | keybind 改名 hotkey＋設定說明 | `1137f29` | ★ | 未合 | v1.9.0-beta.1（beta）：**Settings**：Keybindings 改名為 Hotkeys，並讓幾個設定說明更清楚。 | **等 HotkeyBroker 或設定 UI polish 一起做。** 大量改名，碰到 fork 沒有的 HotkeyBroker；設定檔欄位名沒變，不用 migration | 設定頁、Settings |
 
 ### 實作計畫（使用者指定：A、B 兩項）
@@ -303,9 +307,88 @@
 
 ---
 
-## 暫不追：v1.9.0-beta.2 之後
+## 未合：v1.9.0-beta.3 → v1.9.8
 
-`upstream/main` 目前等於 `v1.9.0-beta.2`。更新的 beta／未 tag 的 main 不追，等下一個穩定版或使用者指定。
+2026-11-24 fetch 後納入。含穩定 `v1.9.0`～`v1.9.8`。建議順序：先 ★★★，再 ★★；★ 預設不動。同一列的 commit 要當**一組**合，不要拆開。
+
+2026-11-25：使用者要求「★★★、★★ 全做，加指定的幾項 ★」。標 `已追上` 的列都在五個疊在一起的分支上（`sync/v1.9.8-1-core` → `sync/v1.9.8-2-features` → `sync/v1.9.8-3-integrations` → `sync/v1.9.8-4-ui` → `sync/v1.9.8-5-obs`，依序以前一條為底），**還沒併入 `main`**，也還沒在 Windows 上建置測試。
+
+### ★★★ 優先
+
+| 功能 | 上游 | 狀態 | Release | 為什麼推薦 | 建議（要不要改／怎麼改） | 碰撞 |
+|---|---|---|---|---|---|---|
+| 多音軌播放開頭沒聲音／seek 後爆音 | `fff2e60` | 已追上 | v1.9.1：**Audio Playback**：修多音軌播放時開頭幾秒沒聲音，並減少 seek 後的爆音。 | fork 的語音一直錄在分軌（`be71af5`），幾乎每支都是多音軌 | **要，可直接 pick。** `useAudioTracks.ts` 跟上游改之前只差 1 行（`:726` 預設靜音哪幾軌，是 fork `3720b80` 刻意改的），衝突時保留 fork 那行。`WindowsPlatform.cs` 只加 3 行 silence cushion。2026-11-25 已追上（`f2d2e05`）：保留 fork 預設靜音分軌那行。 | `useAudioTracks.ts` |
+| 睡眠時停錄存檔；醒來不再 GPU 100% | `7a311ad` | 已追上 | v1.9.5：**Recording**：電腦睡眠時停止並存好錄影。**Replay Buffer**：修睡醒後 GPU 卡在 100%。 | fork 有常駐暫存和雙槽，睡眠中途的錄影現在沒人處理 | **要，手移。** `PowerModeMonitor.cs` 跟上游改之前一模一樣，整檔照抄。`OBSService` 的 `OnSystemSuspend`／`OnSystemResume`／`StopForSleepAsync` 改成逐槽：每槽 `ForceStop` 自己的 buffer／output，再 `StopRecordingSlot(slot)`；`StartRecording`（`OBSService.StartRecording.cs:25`）開頭加 `IsHeldForSleep` 檢查；`SyncAlwaysOnBuffer`（`OBSService.AlwaysOnBuffer.cs:40`）條件加 `!IsHeldForSleep`。2026-11-25 已追上（`0fa77be`）：每槽與常駐重播緩衝都強制停止並存檔，醒來一分鐘內不開錄。 | **熱檔** `OBSService` |
+| 閒置 CPU：不再用 WMI 偵測行程 | `07c9a89` | 已追上 | v1.9.7：**Performance**：降低背景 CPU 用量。 | 一直開著的程式，閒置 CPU 每個使用者都有感 | **要，手移。** fork `GameDetectionService.cs:117` 還用 WMI `ManagementEventWatcher`（讓 WMI 服務每秒列舉所有行程）。照上游改成 `EnumProcesses` 每秒輪詢、比對 PID；fork `516505d` 剛改過 process check（反作弊 launcher、process check 不中斷），要保留。2026-11-25 已追上（`8b781d9`）：改用 `EnumProcesses` 輪詢；10 秒 process check 留著當保險。 | `GameDetectionService` |
+| 閒置 GPU：沒錄影時 canvas 縮到 64×36、2 fps | `8617473` `88788fe` | 已追上 | v1.9.7：**Performance**：沒在錄影時降低 GPU 用量。**Recording**：修部分遊戲 Stretch 4:3 to 16:9 沒套用。 | 同上，閒置時 libobs 照樣用 1080p60 在算圖 | **要，手移（小心）。** fork `OBSService.cs:1327` 初始化還是 1920×1080@60。「回閒置 canvas」只能在「全部槽都停了」時做（見相依）；fork 有 slot 0 獨立 canvas（`82f068f`）、PiP 預覽、常駐暫存，三者都要測。4:3 重檢那半放進 `OBSService.StartRecording.cs` hook 之後，用該槽自己的 GameCapture。2026-11-25 已追上（`7d1477c`）：只在 `IsRecorderIdle` 時縮。4:3 重檢沒做：fork 還沒有錄影前先 hook（`39541b4`）。 | **熱檔** `OBSService` |
+| GPU 重的遊戲錄影卡頓＋GPU Priority 選項 | `04c1a80` | 已追上 | v1.9.3：**Recording**：改善 GPU 重的遊戲裡的錄影幀率。**Settings**：自訂畫質預設新增 GPU Priority 選項。 | 錄影掉幀是最傷的問題 | **要，手移。** fork 完全沒有（`grep` 不到 `D3DKMT`／`multipass`）。GPU 排程優先權那段照抄；NVENC 關 `multipass`／`psycho_aq` 放進 fork 的 `ConfigureVideoEncoderSettings`；拉高的時機在 `OBSService.StartRecording.cs:264`（`SetProcessPriority(High)` 旁），還原要等「全部槽都停了」。設定 UI 文案翻中文。2026-11-25 已追上（`0adbee7`）：批次 5 的 `a5ce4aa` 再把 NVENC 關掉的項目換成新 encoder 的名稱（`adaptive_quantization`、`lookahead`）。 | `OBSService`、Settings、VideoSettingsSection |
+| Windows 縮放超過 100% 時錄錯大小 | `4bd29f7` | 已追上 | v1.9.6：**Recording**：Windows 顯示縮放超過 100% 時降低 GPU 用量。 | 縮放 125%／150% 的筆電、2K 螢幕很常見 | **要，手移。** fork 兩處都還在：`Program.cs:141` 的 `SetProcessDPIAware()`、`WindowUtils.cs:572` 用 `GetDpiForWindow` 再乘一次縮放。刪掉這兩段（manifest 已是 PerMonitorV2）；`Program.TitleBar.cs` 的 `GetDpiForWindow` 是畫標題列用的，**不要動**。驗證：150% 縮放下錄視窗化遊戲，看錄影解析度。2026-11-25 已追上（`7092a70`）。 | `Program.cs`、WindowUtils |
+| 遊戲帶主控台視窗時錄錯解析度 | `ed8a294` | 已追上 | v1.9.7：**Recording**：修有主控台視窗的遊戲錄影解析度錯誤。 | 9 行 | **要，照抄。** 加到 `WindowUtils.cs:383` `IsValidGameWindow`；fork 已有 `GetClassName` 宣告。2026-11-25 已追上（`1ea63ed`）。 | WindowUtils |
+| 啟動時黑名單還沒載完就開錄 | `3ba4966` | 已追上 | v1.9.2：**Game Detection**：修 Segra 剛啟動、黑名單還沒載入前，有時會錄到被封鎖的 app。 | 小修 | **要，大多可直接 pick。** `GameUtils.cs` 跟上游一樣；`GameDetectionService.cs:46` 包 try/catch，並把 `ForegroundHook.Start()` 從 `OBSService.cs:1355` 移進來。2026-11-25 已追上（`fa1333c`）。 | `GameDetectionService`、`OBSService` |
+| 顯示器錄影用了主螢幕解析度 | `64922fd` | 已追上 | Release 未列 | fork 的錄影卡可切螢幕，錄非主螢幕比上游常見 | **要，手移。** fork 兩個 `ResetVideoSettings` 呼叫（`OBSService.StartRecording.cs:191`、`:418`）都沒帶所選螢幕的大小。照上游加 `GetSelectedDisplaySize()`，只在手動／顯示擷取時傳；雙槽各用自己的螢幕。2026-11-25 已追上（`8dab672`）：slot 1 的獨立 canvas 一起修。 | `OBSService` |
+| 遊戲改解析度後顯示擷取黑畫面 | `fdaefc8` | 已追上 | v1.9.1：**Recording**：修遊戲改了螢幕解析度或更新率後，顯示擷取錄成黑畫面。 | 5 行 | **要，照抄。** 加在 `OBSService.cs:1405` `ResetVideoSettings` 裡、`SetVideo` 之前；ObsKit 1.5.4 已有需要的 API。2026-11-25 已追上（`7d1477c`）：跟閒置 canvas 同一個 commit。 | `OBSService` |
+| 分軌錄影剪出來 Full Mix 沒聲音 | `f948da8` | 已追上 | v1.9.5：**Clips**：修分軌錄影剪出來的影片沒聲音或太小聲。 | 「太小聲」fork 已修（`ClipService.cs:723` `normalize=0`） | **要「沒聲音」那半，手移。** `ClipService.cs:689` 前加「沒勾任何分軌、但 Full Mix 沒被靜音 → 用 `[0:a:0]` 套音量」；合成一軌的那個分支（`:811` 附近）沒勾任何分軌時，也照上游改成輸出 Full Mix 並套音量。2026-11-25 已追上（`af979e2`）。 | ClipService |
+| 縮圖：短片沒縮圖、提高解析度、HDR 不泛白 | `948edc5`（FFmpeg 段） `11a5b22` `d796abf`（縮圖段） | 已追上 | v1.9.0：**Thumbnails**：修短於幾秒的剪輯沒有縮圖。v1.9.3：**Thumbnails**：修 HDR 錄影縮圖泛白。v1.9.7：**Library**：提高影片庫縮圖解析度與畫質。 | 跟 v1.8.1「縮圖不再全黑」（`c60d472`）同一個函式 | **要，一組做。** 先 pick `c60d472`，再拿 `948edc5` 的 FFmpegService 3 行、`11a5b22` 一行（`FFmpegService.cs:649` 預設 720／9 → 960／6）、`d796abf` 的 `BuildThumbnailVideoFilter`（`:492`）HDR 曲線。舊縮圖不會自己重產，要不要加「重產縮圖」另議。2026-11-25 已追上（`9baf2ca`）：含 v1.8.1 的 `c60d472`。舊縮圖不會自己重產。 | FFmpegService |
+
+### ★★ 值得手移
+
+| 功能 | 上游 | 狀態 | Release | 為什麼 | 建議（要不要改／怎麼改） | 碰撞 |
+|---|---|---|---|---|---|---|
+| 回放暫存加書籤 | `81599f8` | 已追上 | v1.9.4：**Replay Buffer**：回放暫存支援書籤。 | 存下來的回放看得到擊殺／死亡 | **要，手移。** 上游用 content id，fork 用檔名；在 `SaveReplayBuffer(slot)` 存完後，把該槽 `Recording` 的書籤平移進新檔。上游同時讓 Buffer 模式也啟動 `GameIntegrationService`，fork 要確認常駐暫存（沒有遊戲）不會啟動整合。2026-11-25 已追上（`6a1a5b4`）：用類型＋檔名對應；常駐的桌面重播緩衝仍不啟動遊戲整合。 | `OBSService`、ContentService |
+| 合併多支影片 | `9a4da63` | 已追上 | v1.9.4：**Editing**：可把多支選取的影片合併成一支。 | 新功能，使用者有感 | **可做，手移。** fork `ClipService` 已跟上游差 700 多行，不能 pick；`Mp4BoxReader.cs` 跟上游一樣可 pick；`MergeModal.tsx` 新檔照抄（中文化）；框選後的右鍵選單加「合併」。要決定待剪輯、外部庫的影片能不能一起合。2026-11-25 已追上（`e746be1`）：全選完整錄影時直接串接成新的完整錄影；其他合成剪輯片段，編碼一樣就不重編。待剪輯、外部庫、準備刪除不提供合併。 | ClipService、ContentPage、`MessageService` |
+| 停止更快、Stop 可取消等待中的錄影、停掉的遊戲不再自己重開 | `ddd385d` `4acb40d` `4c3a3d1` `83ed671` | 已追上 | v1.9.2：**Performance**：停止錄影更快。**Recording**：按 Stop 後可以馬上開新錄影，不用等上一段處理完。**Recording**：修遊戲錄影等待開始時按 Stop 沒反應。**Recording**：修停掉的遊戲又自己開始錄。**App**：修遊戲錄影等待開始時結束 Segra 要等 20 秒。**Replay Buffer**：修按 Stop 後錄影卡還停留一下。v1.9.3：**Game Detection**：手動停止後的冷卻只套用在被停的遊戲。v1.9.4：**Recording**：拿掉手動停止後重新開錄前的延遲。（`83ed671` 開錄失敗每 10 秒重試：Release 未列） | 行為面的修正，fork 雙槽也有類似問題 | **只挑行為，不搬程式。** `ddd385d` 改了上游 `OBSService` 近 500 行，fork 的雙槽停止路徑完全不同。逐條對 fork：(1) 槽在 PreRecording 時按 Stop 能取消；(2) 手動停的遊戲，在它關掉前不自動重錄（只鎖那個遊戲，不要全域冷卻）；(3) 開錄失敗不要每 10 秒重試；(4) 結束程式時不卡在等待開錄。先開 issue 列 fork 現況再決定。2026-11-25 已追上（`a6d7488` `92e8247`）：只挑行為：(1) 預錄中按停止會取消；(2) 手動停的遊戲在它關掉前不重錄（只鎖那個遊戲）；(3) 開錄失敗不再每輪重試；(4) 結束程式不再等開錄。上游的 15 秒冷卻上游自己拿掉了（`4c3a3d1`），fork 沒做。 | **熱檔** `OBSService`、`GameDetectionService` |
+| 錄影結束更快（波形改背景產生） | `3c7c21c` `cc20a3f` | 已追上 | v1.9.5：**Recording**：停止後錄影更快完成。 | 雙槽常常連續停錄 | **可做，手移。** fork 波形是先 ffmpeg mix 多軌再串流 PCM（見 v1.8.0「Idle 記憶體」備註），改成背景產生時前端要能在波形還沒好時先顯示影片。2026-11-25 已追上（`2c00a30` `7c5409a`）：fork 本來就在背景產生完整錄影的波形；這次加「有 Full Mix 就只解那一軌」與波形好了自動刷新時間軸。 | ContentService、`OBSService`、`video.tsx` |
+| 換 OBS 版本會中斷錄影 | `28f1219` | 已追上 | v1.9.5：**Recording**：修更換 OBS 版本時正在錄的影片會遺失。 | 會掉錄影 | **要，小改。** fork `UpdateService.cs:338` 強制重裝前直接 `ApplyUpdatesAndRestart`，沒停錄影也沒關 OBS。照上游抽一個「停所有槽＋關 OBS」的函式，在 `:338` 前呼叫。2026-11-25 已追上（`ec71c27`）。 | UpdateService |
+| 播放器全螢幕蓋滿螢幕＋YouTube 快捷鍵 | `7d04cc6` `76002ba` | 已追上 | v1.9.5：**Video Player**：全螢幕改成蓋滿整個螢幕，不再只是最大化視窗。**Video Player**：新增 YouTube 式快捷鍵（快轉、逐格、播放速度）。**Video Player**：改善控制列與游標的隱藏。 | 看片體驗 | **可做，手移。** `Program.cs` 15 行：fork 有自訂標題列（`Program.TitleBar.cs`），全螢幕時要藏起來；`video.tsx` 69 行（熱檔），快捷鍵要避開 fork 已有的（片段、播放清單）。2026-11-25 已追上（`3e1739c`）：只搬快捷鍵；fork 本來就是真全螢幕（`Program.SetFullscreen`）。`76002ba` 的游標抖動處理沒搬。 | `Program.cs`、`video.tsx` |
+| 托盤選單重新設計 | `4fcfcde` | 進行中 | v1.9.6：**Tray Menu**：選單改版，有圖示、深色模式，並可控制錄影、回放與自動錄影遊戲。**UI**：改善結束時關窗速度。 | 常用入口 | **可做，手移。** 上游新檔 `WindowsTrayMenu.cs`（441 行）可參考；錄影控制要改成雙槽（停哪一槽）＋常駐暫存開關，文字中文；fork 托盤在 `WindowsPlatform.cs`／`NotifyIconService.cs`，「Reset window size」那列（v1.7.2 未合）可一起做。2026-11-25 交給 UI 討論串做雙槽版（每個在錄的槽一列停止、存下重播、自動錄影遊戲、始終開啟重播緩衝）。 | `Program.cs`、WindowsPlatform |
+| 三鍵熱鍵 | `4d235c6` | 已追上 | v1.9.6：**Hotkeys**：支援 Ctrl+Alt+Q 這類三鍵組合。 | 熱鍵不夠用時有感 | **可做，手移。** 上游只改前端，對應 fork `KeybindingsSection.tsx`；後端 `KeybindCaptureService` 要確認本來就吃得下多個修飾鍵。2026-11-25 已追上（`b8b67d9`）。 | KeybindingsSection |
+| 手動輸入位元率 | `cdd1c65` | 已追上 | v1.9.6：**Settings**：可手動輸入位元率。 | | **可做。** `BitrateInput.tsx` 新檔照抄；接到 fork 的 `VideoSettingsSection` 和每遊戲覆寫（`GameDetectionSection`），數字上下限跟 v1.8.1「數字輸入加上下限」一起做。2026-11-25 已追上（`978e7ff`）。 | 設定頁 |
+| 儲存上限「不限」 | `114ab4a` | 已追上 | v1.9.6：**Settings**：儲存上限新增「不限」選項。 | | **可做。** fork 超過上限是搬進「準備刪除」（`StorageService.cs:285`），不限＝整段跳過；`StorageUsageMeter` fork 還沒有（v1.7.1 未合），UI 跟它一起做。2026-11-25 已追上（`58f44f1`）：`StorageUsageMeter` 那半沒做（v1.7.1 那列）。 | StorageService、StorageSettings |
+| HDR：沒有 10-bit 編碼的 GPU 錄 HDR 失敗 | `363bf74` | 已追上 | v1.9.5：**HDR**：修沒有 10-bit 編碼的 GPU 上 HDR 錄影失敗。 | 有 HDR 螢幕才有感 | 2026-11-25 已追上（`657bc83`）：HDR 編碼器開不起來時，該槽清掉後用 SDR 重試一次，之後這個編碼器不再拿來錄 HDR（SDR 也失敗則不記）。 | **熱檔** `OBSService` |
+| HDR：沒開 HDR 錄影時遊戲泛白、10-bit SDR 顏色錯 | `d796abf`（錄影段） | 未合 | v1.9.3：**HDR**：修沒開 HDR 錄影時，HDR 遊戲錄起來泛白。**HDR**：修輸出 10-bit SDR 的遊戲顏色錯誤。 | 有 HDR 螢幕才有感 | **你有 HDR 螢幕就做（沒有就降 ★）。** `d796abf` 在上游 `OBSService` 加了近 300 行，要拆進 fork 的 `DecideHdrForGlobalCanvas`（`OBSService.StartRecording.cs`），雙槽共用 canvas 時要對過 `82f068f`。2026-11-25 還沒做：縮圖那段已做（`9baf2ca`）；錄影段要 fork 還沒有的 window capture 來源（`d111c2a`），先等使用者回答有沒有 HDR 螢幕。 | **熱檔** `OBSService` |
+| Hybrid MP4 崩潰錄影修復＋進度 | `53c1728` | 已追上 | v1.9.4：**Recovery**：改善崩潰的 hybrid 錄影修復。**Recovery**：修復錄影時顯示進度。 | fork 也用 `mp4_output`（`OBSService.StartRecording.cs:758`），當機留下的分段 MP4 沒有長度、不能拖 | **可做，手移。** 上游判斷函式 `IsUnfinishedFragmented` 在 fork 沒有的 `EmbeddedMetadataService`，只抽那一個函式；`RecoveryService` 差 69 行，`RemuxUnfinished` 照抄。2026-11-25 已追上（`620ca82`）：`IsUnfinishedFragmented` 放在 `Mp4BoxReader`。 | RecoveryService |
+| 剪輯失敗顯示 ffmpeg 真正的錯誤 | `4bbfc60` | 已追上 | v1.9.4：**Clips**：剪輯、合併、高光建立失敗時，錯誤訊息改顯示實際原因。 | 好除錯 | **可做。** FFmpegService 新增的錯誤擷取照抄；ClipService／HighlightService 各一兩行手移。2026-11-25 已追上（`8a74bae`）。 | FFmpegService |
+| AMD 剪輯 Quality preset 一律失敗 | `c08e751` | 已追上 | Release 未列 | AMD 顯卡才會碰到 | **AMD 才做，照改 4 行。** fork `ClipService.cs:575` 寫法跟上游改之前一樣。2026-11-25 已追上（`23ff632`）。 | ClipService |
+| Rust 擊殺書籤 | `7136649` | 已追上 | v1.9.2：**Game Integration**：Rust 新增擊殺書籤。 | fork 已有 Rust 整合 | **玩 Rust 就做，可直接 pick。** `RustIntegration.cs` 跟上游改之前一模一樣。2026-11-25 已追上（`47bd7e3`）。 | — |
+| GTA V 死亡、War Thunder 擊殺判斷 | `6cbfabb` `4a4cd97` | 已追上 | v1.9.5：**Games**：改善 GTA V 死亡偵測與 War Thunder 擊殺偵測。 | fork 已有兩個整合 | **玩才做。** `GtaIntegration.cs` 一樣可 pick，但 `OcrIntegration.cs` 被上游 `e13d79a` 重構過（差 264 行），GTA 那半要手移；War Thunder 差 21 行可試 pick。2026-11-25 已追上（`d24ece4`，`sync/v1.9.8-3-integrations`）：先換成上游 `OcrIntegration` 基底。 | 遊戲整合 |
+| 偵測到的遊戲用 IGDB 官方名稱 | `bebb7a6` | 已追上 | v1.9.8：**Game Detection**：修偵測到的遊戲沒有用官方名稱。 | 小 | **可做，手移 9 行。** `GameUtils.cs` 差 25 行。2026-11-25 已追上（`09f4c08`）。 | GameUtils |
+| 改名可用特殊字元 | `20534a4`（ContentCard 段） | 已追上 | v1.9.3：**Library**：修含特殊字元的錄影與剪輯無法改名。 | 小 | **可做。** fork `ContentCard.tsx:323` 還擋 `<>:"/\|?*`；拿掉前先確認後端改名會走 `StorageService.SanitizeFileName`。2026-11-25 已追上（`472e64d`）。 | `ContentCard` |
+| 批次刪除變快、小 bug 修正 | `948edc5`（刪除段） `9eb65e0` | 已追上 | v1.9.0：**Performance**：一次刪除多支剪輯更快。（`9eb65e0`：Release 未列） | 小修集合 | **可做，逐條手移。** `9eb65e0` 裡：壓縮失敗刪暫存檔、診斷 log 遮使用者名稱、改名沒變不送出、單軌影片 native 音訊判斷；Linux 那條跳過。2026-11-25 已追上（`af28f6e`）：`9eb65e0` 的 Linux 路徑、診斷遮使用者名稱、上限 clamp 沒搬。 | 多檔 |
+| 釋放 hook 逾時的 game capture | `90ac656` | 已追上 | Release 未列 | 1 行 | **可做。** fork `OBSService.cs:2460`（`DisposeGameCaptureSource(slot)`）`Remove()` 後加 `Dispose()`；fork 下一行就設成 null，不會再用到。2026-11-25 已追上（`468b616`）。 | `OBSService` |
+| 上傳連結修正、刪掉的影片清連結 | `88901cb` `283a3df` | 已追上 | v1.9.0：**Upload**：啟動時清掉已從 segra.tv 刪除的影片連結。**Upload**：修上傳剪輯的連結與開啟按鈕用錯連結。 | 有用 segra.tv 上傳才有感 | **有用上傳就做。** `88901cb` 改存完整 URL，Settings 欄位型別變了，要寫 migration；`UploadService` 差 72～113 行，手移。2026-11-25 已追上（`49bb4ba`）：保留舊的 `UploadId` 當備援，不用 migration。 | UploadService、`ContentCard` |
+| HEVC 擴充安裝按鈕 | `7e50ac6` | 已追上 | v1.9.3：**Playback**：H.265 不能播時，提供 HEVC Video Extension 安裝按鈕。 | 錄 H.265 才需要 | **錄 H.265 才做。** 兩個新檔照抄（中文化）；`video.tsx` 13 行。2026-11-25 已追上（`51acd2a`）：安裝包從上游的 cdn.segra.tv 下載；沒有「重新啟動」按鈕，裝完請使用者重開 Segra。 | `video.tsx` |
+| App 在 Windows 顯示名稱 Segra.exe → Segra | `2311df2` | 已追上 | v1.9.7：**App**：Windows 裡顯示的 App 名稱從 Segra.exe 改成 Segra。 | 音量混合器、工作管理員看得到 | **可做，csproj 4 行。**2026-11-25 已追上（`abceb03`）。 | `Segra.csproj` |
+| 縮圖圓角黑邊 | `14d59ef` | 已追上 | v1.9.7：**Library**：修影片卡縮圖圓角的黑邊。 | 小 UI | **可做，手移 7 行。** fork `ContentCard` 有待剪輯按鈕，套 class 時對一下。2026-11-25 已追上（`59456cb`）。 | `ContentCard` |
+| 啟動快 30% | `21ae481` `2da97fd` | 未合 | v1.9.4：**Performance**：啟動時間改善約 30%。 | | **暫緩（建議降 ★）。** 主要是拿掉 ASP.NET Core 改自寫 `FrontendServer`，fork 用 `Photino.NET.Server`，而且 PiP 窗也吃同一個前端，兩個視窗都要重測。ReadyToRun（csproj）可單獨先試。2026-11-25 只做了 ReadyToRun（`7373bbe`）；`FrontendServer` 與平行初始化沒做（PiP 窗共用同一個前端伺服器）。 | `Program.cs`、`Segra.csproj` |
+
+### ★ 低優先或跳過
+
+| 功能 | 上游 | 狀態 | Release | 原因 | 建議（要不要改／怎麼改） |
+|---|---|---|---|---|---|
+| 新遊戲整合：Valorant、Battlefield 6、Deadlock、WARDOGS、Fortnite、Overwatch（Beta）、THE FINALS、CoD MW4 | `4250063` `bd566b2` `bb1fbd3` `e13d79a` `78bb564` `4222a03` `7aef07e` `832d2a7` `d6340cc` `312ba45` | 已追上 | v1.9.0：**Game Integrations**：新增 Valorant、Battlefield 6、Deadlock、WARDOGS 遊戲整合。v1.9.1：**Game Integration**：新增 Fortnite、Overwatch（Beta）。v1.9.7：**THE FINALS**：新增擊殺與死亡書籤。v1.9.8：**Call of Duty**：新增 Modern Warfare 4 擊殺與死亡書籤。**Deadlock**：修 City Never Sleeps 更新後的擊殺與助攻偵測。 | 玩才需要 | **你玩哪個就挑哪個。** 多為新檔；Settings、SettingsService、`GameIntegrationService`、`types.ts`、整合開關各加幾行。Deadlock／BF6／Valorant 依賴上游 `OcrIntegration` 重構（`e13d79a`），要先合那個。2026-11-25 已追上（`50981b4`，`sync/v1.9.8-3-integrations`）：8 款全做；Overwatch 標 Beta（色盲模式要關）。 |
+| 遊戲整合卡改 logo、依名稱排序 | `832d2a7` `d6340cc` | 已追上 | v1.9.1：**Settings**：遊戲整合卡改用遊戲 logo。v1.9.7：**Settings**：遊戲整合依名稱排序。 | 純 UI | 跟上面新整合一起做才有意義。2026-11-25 已追上（`50981b4`）。 |
+| 每遊戲高光前後秒數 | `a16e2a0` | 已追上 | v1.9.1：**Settings**：每遊戲覆寫可設定高光前後保留秒數。 | 有用 AI 高光才需要 | 想要再做；fork `GameSettingsService` 只差 1 行，好搬。2026-11-25 已追上（`e7cf3d4`，`sync/v1.9.8-3-integrations`）：每遊戲覆寫裡的「精華前後秒數」，1～60 秒。 |
+| 設定頁重新設計、區段選單 | `7af0aa2` `c5a712f` `8a61c38` `c116b45` | 跳過 | v1.9.0：**Settings**：設定頁重新設計與整理。**Segments**：Auto-Clear Segments 與 Combined／Separate 移到清除按鈕旁的選單。 | fork 設定頁已中文化、欄位不同；區段功能 fork 有自己的版本 | 同意跳過 |
+| 側欄卡片 +N 收合、動畫圖示、卡片移除動畫 | `db85b3e` `dd894ec` `033206d` `e52694c` `c7f5f0d` | 跳過 | v1.9.0：**UI**：側欄多出的剪輯與上傳卡收成 +N。**UI**：圖示變形動畫、狀態卡移除更順、剪輯進度環更清楚。 | fork 側欄有雙槽錄影卡 | 同意跳過 |
+| 壓縮檔排在原檔前 | `94a93e2` | 未合 | v1.9.0：**Clips**：壓縮的副本排在原檔前面。 | 依賴 metadata 的 `compressed` 欄位（`c695647`，v1.7.1 未合） | 跟 `c695647` 一起做 |
+| 書籤寫進影片檔（給 DaVinci 等軟體看）、匯入 Segra 剪輯 | `d14c25c` `06ec822` `b5383e3` `bd4553b` | 暫緩 | v1.9.3：**Bookmarks**：書籤可在 DaVinci Resolve 等外部軟體顯示。**Import**：改善匯入 Segra 錄的剪輯。 | 會用 migration 改寫所有既有影片；fork 的待剪輯、外部庫要另外想 | 見相依「Embedded metadata」 |
+| 遊戲篩選改單選下拉、編碼器 GPU 圖示、螢幕品牌 logo | `c44bec3` `4c5851c` `6b7d6c7` `20534a4` `1e7b87b` | 已追上 | v1.9.3：**Library**：遊戲篩選改成單選下拉。**Settings**：編碼器下拉加 GPU 品牌圖示。v1.9.4：**UI**：螢幕選單加品牌 logo。**UI**：修遊戲篩選字重。 | 純 UI | 想要再做。2026-11-25 已追上（`887a7e2` `1908596` `5b02951`，`sync/v1.9.8-4-ui`）：內建／第二張 GPU 會標出來；篩選記住上次選的遊戲，舊的多選設定自動轉換。 |
+| 播放器重新設計、拖曳時間軸、Ctrl+←／→ 跳書籤、預設視窗變大 | `b49998e` `850447a` `c1a7fdb` | 跳過 | v1.9.6：**UI**：播放器改版（全螢幕書籤、滾輪縮放、時間軸拖曳）。**UI**：Ctrl+Left／Ctrl+Right 跳到上一個／下一個書籤。**UI**：預設視窗變大。 | `video.tsx` +376／-260，跟 fork 播放清單、待剪輯衝突太大 | 跳過；Ctrl+←／→ 跳書籤想要可單獨小做 |
+| 改用 OBS 33／ObsKit 1.7.0／新 NVENC id／FFmpeg 9 preset | `66759d8` `96766be` `56f5f9a` `24d9b8c` | 已追上 | v1.9.6：**Recording**：OBS 更新到 33.0.0。v1.9.4：**Clips**：修部分 NVIDIA 編碼 preset 剪輯失敗。v1.9.6：**Recording**：修部分 Intel GPU 的 QSV 錄影無法開始（`d5eabed`）。 | 見相依「OBS 內建包家族」 | 當獨立專案；`d5eabed`（QSV 5 行）Intel 才需要，可順便。2026-11-25 已追上（`8a8ecfc` `a5ce4aa` `e081ce9` `7644913`，`sync/v1.9.8-5-obs`）：ObsKit 1.7.0、`core/` 模組路徑、新 NVENC id＋migration 0021、FFmpeg 9 preset＋migration 0020、QSV。OBS 包（`96766be`）不用搬，見相依「OBS 內建包家族」。 |
+| 硬體 H.264 寬度上限 4096 | `5998535` | 已追上 | v1.9.3：**Recording**：修寬度超過 4096 的螢幕無法用硬體 H.264 錄影。 | 超寬螢幕（例如 5120×1440）才會碰到 | 有超寬螢幕再做，手移 16 行。2026-11-25 已追上（`403752c`，`sync/v1.9.8-4-ui`）：slot 1 的獨立 canvas 也套用。 |
+| 低空間時刪最舊的錄影繼續錄 | `3f41627` `79e8ffe` | 未合 | v1.9.8：**Storage**：磁碟快滿時刪掉最舊的 session 與回放，讓錄影繼續。（`79e8ffe` 99% 改成剩 2 GB：Release 未列） | **跟 fork 的設計衝突**：fork 超過上限只搬進「準備刪除」（`StorageService.cs:285`），從不自動刪；搬檔在同一顆碟上不會空出空間 | **要先由使用者決定**：低空間時能不能直接刪「準備刪除」裡的檔。不刪就跳過；`79e8ffe` 可單獨做（fork 還是 `DriveFullThresholdPercent = 99.0`） |
+| 儲存上限排除剪輯與高光 | `cdffa8f` | 跳過 | v1.9.8：**Storage**：新增「剪輯與高光不計入儲存上限」選項。 | **fork 已有**：上限本來就只算 session／回放（`FolderNames.GetStorageLimitedVideoFolderNames`） | 同意跳過 |
+| 磁碟監控不再每分鐘送整份 state | `4626b53` | 未合 | Release 未列 | 1 行，但 fork 這段在 `StorageService.cs:166` 另外寫過 | 順手看一下 fork 監控傳的 `sendToFrontend` |
+| What's New 有時沒開 | `1f72343` | 未合 | Release 未列 | fork 的更新流程自己改過（`dbc8774`） | 有遇到再做 |
+| 登入錯誤訊息改善 | （v1.9.0 設定頁改版內） | 跳過 | v1.9.0：**Account**：改善登入錯誤訊息，Login／Register 分頁改成表單下方的連結。 | 混在設定頁改版裡 | 同意跳過 |
+| Linux／Wayland／Flatpak | `3abe982` `9d5c2d0` `8cdc619` `8d4d052` `a4063fe` `1468fe5` | 跳過 | v1.9.1：**Linux**：（十多條 Wayland／Flatpak 修正，見 Release 頁） | Linux | 同意跳過 |
+| HotkeyBroker、CI、依賴升級、log 整理 | `3dc417c` `72208d4` `5fd34ed` `31a82b8` `3950186` `b0a7078` `4c5851c` `def13cb` `962eef2` `1e41120` `12dac3b` `e8a508e` `bc4e647` | 跳過 | v1.9.3：**Audio**：更新音效、播放與裝置偵測用的音訊函式庫。（其餘 Release 未列） | fork 沒有 HotkeyBroker；chore | 同意跳過（NAudio 3 等哪個功能需要再升） |
+
+---
+
+## 暫不追：v2.0.0-beta
+
+`upstream/main` 目前是 `v2.0.0-beta.13`（2026-11-23，比 v1.9.8 多 70 commit）。主要新東西：錄影中就能看與剪 session、webcam 錄影（beta）、各 app 分開收音、回放存檔後保留暫存、剪輯可再剪、依場次切 session、自動刪除舊影片、每遊戲卡片式設定。等 v2.0.0 穩定版或使用者指定再追。
 
 ---
 
