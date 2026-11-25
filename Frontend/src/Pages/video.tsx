@@ -82,6 +82,9 @@ import {
   getWaveformUrl,
 } from '../Utils/VideoEditorUtils';
 
+// Steps for the < and > shortcuts; all on the 0.1 grid clampPlaybackRate rounds to
+const PLAYBACK_SPEED_STEPS = [0.1, 0.2, 0.5, 1, 1.5, 2, 3, 4, 5];
+
 export default function VideoComponent({ video }: { video: Content }) {
   // Context hooks
   const settings = useSettings();
@@ -629,6 +632,48 @@ export default function VideoComponent({ video }: { video: Content }) {
         showControlsTemporarily();
         skipTime(5);
         return;
+      }
+
+      // YouTube-style shortcuts. Checked before , and . because Shift+, / Shift+. type < and >.
+      if (!isTyping && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        const key = e.key.toLowerCase();
+        const vidEl = videoRef.current;
+
+        if (key === 'k') {
+          if (e.repeat) return;
+          e.preventDefault();
+          handlePlayPause();
+          return;
+        }
+        if (key === 'j' || key === 'l') {
+          e.preventDefault();
+          showControlsTemporarily();
+          skipTime(key === 'j' ? -10 : 10);
+          return;
+        }
+        if (e.key === '<' || e.key === '>') {
+          e.preventDefault();
+          const current = vidEl?.playbackRate ?? 1;
+          const next =
+            e.key === '<'
+              ? [...PLAYBACK_SPEED_STEPS].reverse().find((s) => s < current - 0.001)
+              : PLAYBACK_SPEED_STEPS.find((s) => s > current + 0.001);
+          if (next !== undefined) setPlaybackRateForPlayer(next);
+          showControlsTemporarily();
+          return;
+        }
+        if (/^[0-9]$/.test(e.key) && vidEl && vidEl.duration) {
+          e.preventDefault();
+          skipTime(vidEl.duration * (Number(e.key) / 10) - vidEl.currentTime);
+          showControlsTemporarily();
+          return;
+        }
+        if ((e.key === 'Home' || e.key === 'End') && vidEl && vidEl.duration) {
+          e.preventDefault();
+          skipTime(e.key === 'Home' ? -vidEl.currentTime : vidEl.duration);
+          showControlsTemporarily();
+          return;
+        }
       }
 
       // , / . : approximate previous / next frame (allow holding)
