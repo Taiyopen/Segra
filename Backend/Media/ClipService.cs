@@ -572,7 +572,10 @@ namespace Segra.Backend.Media
                             videoCodec = "h264_amf";
 
                         qualityArgs = BuildAmdClipRateArgs(settingsForCodec);
-                        presetArgs = $"-usage {settingsForCodec.ClipPreset}";
+                        // "quality" is an AMF quality preset, not a usage mode
+                        presetArgs = settingsForCodec.ClipPreset == "quality"
+                            ? "-usage transcoding -quality quality"
+                            : $"-usage {settingsForCodec.ClipPreset}";
                         break;
 
                     case GpuVendor.Intel:
