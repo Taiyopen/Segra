@@ -53,7 +53,7 @@ namespace Segra.Backend.Recorder
                         IsInitialized,
                         _isExiting,
                         anyRecording: IsRecorderBusyForAlwaysOnBuffer(),
-                        anyPreRecording: AnyPreRecording());
+                        anyPreRecording: AnyPreRecording()) && !IsHeldForSleep;
                     string key = GetAlwaysOnBufferKey();
 
                     switch (AlwaysOnBufferPolicy.Decide(shouldRun, _alwaysOnBuffer != null, key, _alwaysOnBufferKey))

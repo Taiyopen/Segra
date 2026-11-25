@@ -75,6 +75,14 @@ namespace Segra.Backend.Recorder
                 return false;
             }
 
+            if (IsHeldForSleep)
+            {
+                Log.Information("The system is going to sleep or just woke up. Skipping recording.");
+                if (reservedSlot is int heldSlot && !alwaysOn)
+                    ClearPendingPreRecordingForSlot(heldSlot);
+                return false;
+            }
+
             EffectiveRecordingSettings eff = GameSettingsService.Resolve(exePath);
             if (alwaysOn)
                 eff.RecordingMode = RecordingMode.Buffer;
