@@ -1359,7 +1359,6 @@ namespace Segra.Backend.Recorder
 
                 _ = Task.Run(RecoveryService.CheckForOrphanedFilesAsync);
                 _ = GameDetectionService.StartAsync();
-                GameDetectionService.ForegroundHook.Start();
                 SyncAlwaysOnBuffer();
             }
             catch (Exception ex)
