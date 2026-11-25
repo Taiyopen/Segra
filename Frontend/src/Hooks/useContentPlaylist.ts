@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useAppState } from '../Context/AppStateContext';
 import { matchesContentCategory, useSelectedVideo } from '../Context/SelectedVideoContext';
 import { Content, ContentType } from '../Models/types';
-import type { SortOption } from '../Components/ContentFilters';
+import { ALL_GAMES, IMPORTED, type SortOption } from '../Components/ContentFilters';
 
 function getSectionId(contentType: ContentType): string {
   switch (contentType) {
@@ -67,11 +67,15 @@ export function useContentPlaylist(currentVideo: Content) {
       matchesContentCategory(video, viewType, stickySourceCategory),
     );
 
-    let selectedGames: string[] = [];
+    // Same filter the list page saved: one game, 匯入的影片, or all games
+    let selectedGame = ALL_GAMES;
     let sortOption: SortOption = 'newest';
     try {
-      const savedFilters = localStorage.getItem(`${sectionId}-filters`);
-      if (savedFilters) selectedGames = JSON.parse(savedFilters);
+      const savedFilters = JSON.parse(localStorage.getItem(`${sectionId}-filters`) ?? 'null');
+      // Older versions stored a multi-select array
+      if (Array.isArray(savedFilters))
+        selectedGame = savedFilters.length === 1 ? savedFilters[0] : ALL_GAMES;
+      else if (typeof savedFilters === 'string') selectedGame = savedFilters;
       const savedSort = localStorage.getItem(`${sectionId}-sort`);
       if (savedSort) sortOption = JSON.parse(savedSort);
     } catch {
@@ -79,11 +83,12 @@ export function useContentPlaylist(currentVideo: Content) {
     }
 
     let filtered = [...contentItems];
-    if (selectedGames.length > 0) {
-      filtered = filtered.filter((item) => {
-        if (selectedGames.includes('Imported') && item.isImported) return true;
-        return selectedGames.filter((g) => g !== 'Imported').includes(item.game);
-      });
+    if (selectedGame !== ALL_GAMES) {
+      filtered = filtered.filter((item) =>
+        selectedGame === IMPORTED
+          ? item.isImported
+          : !item.isImported && item.game === selectedGame,
+      );
     }
 
     return sortContentItems(filtered, sortOption);

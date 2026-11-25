@@ -1,7 +1,13 @@
 import { useAppState } from '../Context/AppStateContext';
 import ContentCard from './ContentCard';
 import { matchesContentCategory, useSelectedVideo } from '../Context/SelectedVideoContext';
-import { Content, ContentType, MENU_ITEM, MENU_ITEM_LABELS } from '../Models/types';
+import {
+  Content,
+  ContentType,
+  MENU_ITEM,
+  MENU_ITEM_LABELS,
+  displayGameName,
+} from '../Models/types';
 import { useScroll } from '../Context/ScrollContext';
 import { useLayoutEffect, useRef, useState, useMemo, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -19,7 +25,8 @@ import {
   resolveRecordingSourceType,
   sendMoveOutOfReadyToDelete,
 } from '../Utils/ReadyToDeleteUtils';
-import ContentFilters, { SortOption } from './ContentFilters';
+import ContentFilters, { ALL_GAMES, GameOption, IMPORTED, SortOption } from './ContentFilters';
+import { useSettings } from '../Context/SettingsContext';
 import { useModal } from '../Context/ModalContext';
 import { useImports } from '../Context/ImportContext';
 import Button from './Button';
@@ -76,12 +83,15 @@ export default function ContentPage({
       ),
     [state.content, contentType, stickySourceCategory],
   );
-  const [selectedGames, setSelectedGames] = useState<string[]>(() => {
+  const { games: gameSettings, airplaneMode } = useSettings();
+  const [selectedGame, setSelectedGame] = useState<string>(() => {
     try {
-      const saved = localStorage.getItem(`${sectionId}-filters`);
-      return saved ? JSON.parse(saved) : [];
+      const saved = JSON.parse(localStorage.getItem(`${sectionId}-filters`) ?? 'null');
+      // Older versions stored a multi-select array
+      if (Array.isArray(saved)) return saved.length === 1 ? saved[0] : ALL_GAMES;
+      return typeof saved === 'string' ? saved : ALL_GAMES;
     } catch {
-      return [];
+      return ALL_GAMES;
     }
   });
 
@@ -94,37 +104,58 @@ export default function ContentPage({
     }
   });
 
-  const uniqueGames = useMemo(() => {
-    const games = contentItems.map((item) => item.game);
-    const uniqueGameList = [...new Set(games)].sort();
-    // Add "Imported" to the list if any items are imported
-    if (contentItems.some((item) => item.isImported)) {
-      return ['Imported', ...uniqueGameList];
+  // One entry per game with its icon and video count, most videos first; imports are listed last
+  const gameOptions = useMemo(() => {
+    const iconFor = (item: Content): string | null => {
+      const listed =
+        state.gameList.find((g) => item.igdbId != null && g.igdbId === item.igdbId) ??
+        state.gameList.find((g) => g.name === item.game);
+      if (listed?.icon && !airplaneMode) return `https://segra.tv/api/games/icon/${listed.icon}`;
+      const setting = gameSettings.find((g) => g.name === item.game);
+      if (setting?.icon && !airplaneMode) return `https://segra.tv/api/games/icon/${setting.icon}`;
+      if (setting?.customIcon) return `data:image/png;base64,${setting.customIcon}`;
+      return null;
+    };
+
+    const options = new Map<string, GameOption>();
+    for (const item of contentItems) {
+      // Imported videos only count under 匯入的影片, not under their placeholder game
+      if (item.isImported) continue;
+      const existing = options.get(item.game);
+      if (existing) existing.count++;
+      else
+        options.set(item.game, {
+          key: item.game,
+          name: displayGameName(item.game),
+          icon: iconFor(item),
+          count: 1,
+        });
     }
-    return uniqueGameList;
-  }, [contentItems]);
+    const sorted = [...options.values()].sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+    );
+
+    const importedCount = contentItems.filter((item) => item.isImported).length;
+    return importedCount > 0
+      ? [...sorted, { key: IMPORTED, name: '匯入的影片', icon: null, count: importedCount }]
+      : sorted;
+  }, [contentItems, state.gameList, gameSettings, airplaneMode]);
 
   useEffect(() => {
-    const availableFilters = new Set(uniqueGames);
-
-    setSelectedGames((prev) => {
-      const validFilters = prev.filter((game) => availableFilters.has(game));
-      if (validFilters.length === prev.length) return prev;
-      localStorage.setItem(`${sectionId}-filters`, JSON.stringify(validFilters));
-      return validFilters;
-    });
-  }, [uniqueGames, sectionId]);
+    if (selectedGame !== ALL_GAMES && !gameOptions.some((g) => g.key === selectedGame)) {
+      setSelectedGame(ALL_GAMES);
+    }
+  }, [gameOptions, selectedGame]);
 
   const filteredItems = useMemo(() => {
     let filtered = [...contentItems];
 
-    if (selectedGames.length > 0) {
-      filtered = filtered.filter((item) => {
-        if (selectedGames.includes('Imported') && item.isImported) {
-          return true;
-        }
-        return selectedGames.filter((g) => g !== 'Imported').includes(item.game);
-      });
+    if (selectedGame !== ALL_GAMES) {
+      filtered = filtered.filter((item) =>
+        selectedGame === IMPORTED
+          ? item.isImported
+          : !item.isImported && item.game === selectedGame,
+      );
     }
 
     filtered.sort((a, b) => {
@@ -152,11 +183,12 @@ export default function ContentPage({
     });
 
     return filtered;
-  }, [contentItems, selectedGames, sortOption]);
+  }, [contentItems, selectedGame, sortOption]);
 
-  const handleGameFilterChange = (games: string[]) => {
-    setSelectedGames(games);
-    localStorage.setItem(`${sectionId}-filters`, JSON.stringify(games));
+  const handleGameFilterChange = (game: string) => {
+    setSelectedGame(game);
+    setSelectedItems(new Set());
+    localStorage.setItem(`${sectionId}-filters`, JSON.stringify(game));
   };
 
   const handleSortChange = (option: SortOption) => {
@@ -746,11 +778,12 @@ export default function ContentPage({
             </Button>
           )}
           <ContentFilters
-            uniqueGames={uniqueGames}
+            games={gameOptions}
+            totalCount={contentItems.length}
             onGameFilterChange={handleGameFilterChange}
             onSortChange={handleSortChange}
             sectionId={sectionId}
-            selectedGames={selectedGames}
+            selectedGame={selectedGame}
             sortOption={sortOption}
           />
         </div>
