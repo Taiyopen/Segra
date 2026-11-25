@@ -30,6 +30,7 @@ namespace Segra.Backend.Media
             bool losslessOnly = false,
             bool createSeparateClips = false)
         {
+            using var work = BackgroundWork.Begin();
             int id = Guid.NewGuid().GetHashCode();
             List<string> tempClipFiles = new List<string>();
             List<Segment> extractedSegments = new List<Segment>();

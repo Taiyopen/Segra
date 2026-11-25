@@ -12,6 +12,7 @@ namespace Segra.Backend.Media
     {
         public static async Task HandleImportFile(JsonElement parameters)
         {
+            using var work = BackgroundWork.Begin();
             int importId = Guid.NewGuid().GetHashCode();
 
             try

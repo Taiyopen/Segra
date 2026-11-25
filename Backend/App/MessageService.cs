@@ -190,7 +190,7 @@ namespace Segra.Backend.App
                             break;
                         case "ApplyUpdate":
                             // Off the UI thread: stopping OBS takes seconds and would freeze the window.
-                            _ = Task.Run(UpdateService.ApplyUpdate);
+                            _ = Task.Run(() => UpdateService.ApplyUpdate());
                             break;
                         case "CheckForUpdates":
                             Log.Information("CheckForUpdates command received.");

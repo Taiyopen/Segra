@@ -38,6 +38,16 @@ namespace Segra.Backend.Games.VrChat
         private static readonly object DeferredLock = new();
         private static readonly List<DeferredVvmwClip> Deferred = new();
 
+        /// <summary>True while VVMW clips wait for their session file to be finalized.</summary>
+        public static bool HasDeferredClips
+        {
+            get
+            {
+                lock (DeferredLock)
+                    return Deferred.Count > 0;
+            }
+        }
+
         private static readonly HttpClient OembedHttp = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(12),

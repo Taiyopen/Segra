@@ -1484,6 +1484,24 @@ namespace Segra.Backend.Recorder
         /// <summary>
         /// Shrinks the main canvas once nothing uses it, so libobs doesn't keep rendering a full-size frame while idle.
         /// </summary>
+        /// <summary>
+        /// True when no slot records, pre-records, starts, stops or still holds pipeline resources, and the
+        /// always-on replay buffer is off. Used to pick a moment where a restart loses nothing.
+        /// </summary>
+        public static bool IsRecorderIdle()
+        {
+            if (Volatile.Read(ref _recordingStartsInFlight) > 0 || _alwaysOnBuffer != null || AppState.Instance.HasAnyRecording())
+                return false;
+            if (_stopRecordingSemaphore.CurrentCount == 0)
+                return false;
+            for (int i = 0; i < MaxSessionSlots; i++)
+            {
+                if (SlotHasPipelineResources(i) || AppState.Instance.GetPreRecording(i) != null)
+                    return false;
+            }
+            return true;
+        }
+
         private static void ResetVideoToIdle()
         {
             if (!IsInitialized || _isExiting || _videoIdle)

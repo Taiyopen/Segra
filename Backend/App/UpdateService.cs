@@ -3,6 +3,7 @@ using Velopack;
 using System.Text;
 using System.Text.Json;
 using Velopack.Sources;
+using Segra.Backend.Shared;
 using Segra.Backend.Recorder;
 using System.Net.Http.Headers;
 using System.Text.Json.Serialization;
@@ -49,6 +50,14 @@ namespace Segra.Backend.App
         private static List<object>? _cachedReleaseNotesList = null;
         private static readonly object _updateProgressLock = new();
         private static object? _currentUpdateProgress = null;
+
+        // Passed on restart after an automatic install so the app comes back in the tray.
+        public const string RestartMinimizedArg = "--restart-minimized";
+
+        // Polls for an idle moment to install a downloaded update.
+        private static readonly TimeSpan AutoInstallPollInterval = TimeSpan.FromMinutes(1);
+        private static System.Threading.Timer? _autoInstallTimer;
+        private static int _autoInstallStarted;
 
         private static object SetCurrentUpdateProgress(string version, int progress, string status, string message)
         {
@@ -193,6 +202,8 @@ namespace Segra.Backend.App
                     status: "ready",
                     message: $"{targetVersion} 版已下載好，可以安裝");
 
+                StartAutoInstallTimer();
+
                 return true;
             }
             catch (Exception ex)
@@ -204,6 +215,50 @@ namespace Segra.Backend.App
             finally
             {
                 _updateGate.Release();
+            }
+        }
+
+        private static void StartAutoInstallTimer()
+        {
+            if (_autoInstallTimer != null)
+                return;
+
+            _autoInstallTimer = new System.Threading.Timer(_ => TryAutoInstallUpdate(), null, TimeSpan.Zero, AutoInstallPollInterval);
+        }
+
+        // Idle means the restart is invisible and loses nothing: no slot recording or finishing, the always-on
+        // replay buffer off, no clip, upload, import, compression or migration running, no VRChat VVMW clip
+        // waiting for its session, and both the main and the monitoring window closed.
+        private static bool IsIdleForAutoInstall()
+        {
+            return Core.Models.AppState.Instance.HasLoadedObs
+                && OBSService.IsRecorderIdle()
+                && Program.Window == null
+                && Program.MonitoringWindow == null
+                && !BackgroundWork.IsBusy
+                && !MigrationService.IsRunning
+                && !Games.VrChat.VrChatVvmwIntegration.HasDeferredClips;
+        }
+
+        private static void TryAutoInstallUpdate()
+        {
+            try
+            {
+                if (LatestUpdateInfo == null || !IsIdleForAutoInstall())
+                    return;
+
+                if (Interlocked.Exchange(ref _autoInstallStarted, 1) == 1)
+                    return;
+
+                _autoInstallTimer?.Dispose();
+                _autoInstallTimer = null;
+
+                Log.Information($"Installing update to version {LatestUpdateInfo.TargetFullRelease.Version} automatically while idle; Segra will restart in the tray");
+                _ = ApplyUpdate(restartMinimized: true);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Automatic update install failed");
             }
         }
 
@@ -231,7 +286,7 @@ namespace Segra.Backend.App
             OBSService.Shutdown();
         }
 
-        public static async Task ApplyUpdate()
+        public static async Task ApplyUpdate(bool restartMinimized = false)
         {
             Log.Information("Applying update");
             if (UpdateManager == null || LatestUpdateInfo == null)
@@ -251,7 +306,9 @@ namespace Segra.Backend.App
             {
                 await StopRecordingAndShutDownObsAsync();
 
-                UpdateManager.ApplyUpdatesAndRestart(LatestUpdateInfo);
+                // Auto updates come back in the tray
+                string[]? restartArgs = restartMinimized ? [RestartMinimizedArg] : null;
+                UpdateManager.ApplyUpdatesAndRestart(LatestUpdateInfo, restartArgs);
             }
             catch (Exception ex)
             {

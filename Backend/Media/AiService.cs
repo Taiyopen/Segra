@@ -8,6 +8,7 @@ namespace Segra.Backend.Media
     {
         public static async Task CreateHighlight(string fileName)
         {
+            using var work = Shared.BackgroundWork.Begin();
             string highlightId = Guid.NewGuid().ToString();
             Content? content = null;
 

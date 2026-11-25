@@ -199,6 +199,7 @@ namespace Segra.Backend.Recorder
 
         private static async Task RecoverFile(OrphanedFile orphanedFile, string? detectedGame)
         {
+            using var work = BackgroundWork.Begin();
             int progressId = Guid.NewGuid().GetHashCode();
             string displayName = Path.GetFileNameWithoutExtension(orphanedFile.FileName);
             Task SendProgress(double progress, string status, string? message = null) =>

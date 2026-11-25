@@ -10,6 +10,7 @@ namespace Segra.Backend.Media
     {
         public static async Task CompressVideo(string filePath)
         {
+            using var work = BackgroundWork.Begin();
             int processId = Guid.NewGuid().GetHashCode();
 
             try

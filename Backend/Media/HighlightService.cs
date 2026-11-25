@@ -19,6 +19,7 @@ namespace Segra.Backend.Media
         /// </summary>
         public static async Task CreateHighlightFromBookmarks(string fileName, Action<int, string>? progressCallback = null)
         {
+            using var work = Shared.BackgroundWork.Begin();
             try
             {
                 Log.Information($"Starting highlight creation for: {fileName}");
