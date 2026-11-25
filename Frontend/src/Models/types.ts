@@ -33,7 +33,8 @@ export interface Content {
   fileSizeKb: number;
   duration: string;
   createdAt: string;
-  uploadId?: string;
+  uploadId?: string; // Legacy; the backend also sends it as uploadUrl
+  uploadUrl?: string;
   igdbId?: number;
   isImported: boolean;
   audioTrackNames?: string[];

@@ -1369,7 +1369,17 @@ namespace Segra.Backend.Core.Models
 
         public AiAnalysis? AiAnalysis { get; set; }
 
+        // Legacy: older metadata stored only the id parsed from the upload URL. Read through UploadUrl.
         public string? UploadId { get; set; }
+
+        private string? _uploadUrl;
+
+        // Full segra.tv URL returned by the upload, falling back to the legacy id
+        public string? UploadUrl
+        {
+            get => _uploadUrl ?? (string.IsNullOrEmpty(UploadId) ? null : $"https://segra.tv/video/{UploadId}");
+            set => _uploadUrl = value;
+        }
 
         public int? IgdbId { get; set; }
 

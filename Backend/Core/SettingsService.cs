@@ -442,6 +442,7 @@ namespace Segra.Backend.Core
                                 Duration = metadata.Duration,
                                 CreatedAt = metadata.CreatedAt,
                                 UploadId = metadata.UploadId,
+                                UploadUrl = metadata.UploadUrl,
                                 IgdbId = metadata.IgdbId,
                                 AudioTrackNames = metadata.AudioTrackNames,
                                 IsImported = metadata.IsImported,
