@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -20,15 +21,20 @@ namespace Segra.Backend.Media
         private static readonly HashSet<int> CancelledClipIds = new HashSet<int>();
         // Lock for thread safety
         private static readonly object ProcessLock = new object();
+        // Reading a long session's index takes a moment, and the frontend asks on every selection change
+        private static readonly ConcurrentDictionary<string, StreamFormats?> StreamFormatsCache = new();
 
         /// <param name="preferredOutputFileNameBase">Ignored for the output file name; clips are always saved as <c>{originalFileName}_clip_{i}.mp4</c> with a per-folder auto-incrementing <c>i</c>.</param>
         /// <param name="appendTimestampToPreferredFileName">Ignored; kept for call-site compatibility.</param>
+        /// <param name="copyMatchingVideo">For segments that cover whole videos: when all of them share identical
+        /// encoder headers, their video is joined as is instead of being re-encoded.</param>
         public static async Task CreateClips(
             List<Segment> segments,
             string? preferredOutputFileNameBase = null,
             bool appendTimestampToPreferredFileName = true,
             bool losslessOnly = false,
-            bool createSeparateClips = false)
+            bool createSeparateClips = false,
+            bool copyMatchingVideo = false)
         {
             using var work = BackgroundWork.Begin();
             int id = Guid.NewGuid().GetHashCode();
@@ -97,23 +103,23 @@ namespace Segra.Backend.Media
                     perSegmentTrackNames.AddRange(Enumerable.Repeat<List<string>?>(null, segments.Count));
                 }
 
+                // Use the actual file path from metadata when available, fall back to reconstructed path
+                List<string> inputFilePaths = segments.Select(segment => ResolveSegmentInputPath(segment, videoFolder)).ToList();
+
+                // The join copies the encoded streams, so clips cut from different videos must share one format.
+                // Lossless clips are copied as they are, so they skip this.
+                List<string> sourceVideos = inputFilePaths.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                bool joinsVideos = !losslessOnly && !createSeparateClips && sourceVideos.Count > 1;
+                bool copyVideo = copyMatchingVideo && joinsVideos && await HaveSameStreamFormats(sourceVideos, includeAudio: false);
+                Dictionary<string, string?> joinVideoFilters = joinsVideos && !copyVideo
+                    ? await BuildJoinVideoFilters(sourceVideos)
+                    : new Dictionary<string, string?>();
+
                 double processedDuration = 0;
                 int segmentIndex = 0;
                 foreach (var segment in segments)
                 {
-                    // Use the actual file path from metadata when available, fall back to reconstructed path
-                    string inputFilePath;
-                    if (!string.IsNullOrEmpty(segment.FilePath) && File.Exists(segment.FilePath))
-                    {
-                        inputFilePath = segment.FilePath;
-                    }
-                    else
-                    {
-                        string inputGameFolder = StorageService.SanitizeGameNameForFolder(segment.Game);
-                        var segmentType = Enum.Parse<Content.ContentType>(segment.Type);
-                        string inputFolderName = FolderNames.GetVideoFolderName(segmentType);
-                        inputFilePath = PathUtils.Combine(videoFolder, inputFolderName, inputGameFolder, $"{segment.FileName}.mp4");
-                    }
+                    string inputFilePath = inputFilePaths[segmentIndex];
                     if (!File.Exists(inputFilePath))
                     {
                         Log.Information($"Input video file not found: {inputFilePath}");
@@ -126,8 +132,9 @@ namespace Segra.Backend.Media
 
                     List<string>? segmentTrackNames = perSegmentTrackNames[segmentIndex];
                     List<string>? targetLayout = losslessOnly ? null : (Settings.Instance.ClipKeepSeparateAudioTracks ? unionAudioLayout : null);
+                    joinVideoFilters.TryGetValue(inputFilePath, out string? videoFilter);
 
-                    await ExtractClip(id, inputFilePath, tempFileName, segment.StartTime, segment.EndTime, segmentTrackNames, segment.MutedAudioTracks, segment.AudioTrackVolumes, targetLayout, losslessOnly, progress =>
+                    await ExtractClip(id, inputFilePath, tempFileName, segment.StartTime, segment.EndTime, segmentTrackNames, segment.MutedAudioTracks, segment.AudioTrackVolumes, targetLayout, losslessOnly, videoFilter, joinsVideos, copyVideo, progress =>
                     {
                         double clampedProgress = Math.Min(progress, 1.0);
                         double currentProgress = (processedDuration + (clampedProgress * clipDuration)) / totalDuration * 95;
@@ -484,7 +491,8 @@ namespace Segra.Backend.Media
         }
 
         private static async Task ExtractClip(int clipId, string inputFilePath, string outputFilePath, double startTime, double endTime,
-                            List<string>? audioTrackNames, List<int>? mutedAudioTracks, Dictionary<int, double>? audioTrackVolumes, List<string>? targetAudioLayout, bool losslessOnly, Action<double> progressCallback)
+                            List<string>? audioTrackNames, List<int>? mutedAudioTracks, Dictionary<int, double>? audioTrackVolumes, List<string>? targetAudioLayout, bool losslessOnly,
+                            string? videoFilter, bool normalizeAudio, bool copyVideo, Action<double> progressCallback)
         {
             double duration = endTime - startTime;
 
@@ -537,7 +545,13 @@ namespace Segra.Backend.Media
             string videoCodec;
             string qualityArgs;
             string presetArgs;
-            if (wantCpuEncoder)
+            if (copyVideo)
+            {
+                videoCodec = "copy";
+                qualityArgs = "";
+                presetArgs = "";
+            }
+            else if (wantCpuEncoder)
             {
                 if (settingsForCodec.ClipCodec.Equals("h265", StringComparison.OrdinalIgnoreCase))
                     videoCodec = "libx265";
@@ -602,7 +616,7 @@ namespace Segra.Backend.Media
                 }
             }
 
-            string fpsArg = settingsForCodec.ClipFps > 0 ? $"-r {settingsForCodec.ClipFps}" : "";
+            string fpsArg = settingsForCodec.ClipFps > 0 && !copyVideo ? $"-r {settingsForCodec.ClipFps}" : "";
 
             var settings = settingsForCodec;
 
@@ -854,14 +868,16 @@ namespace Segra.Backend.Media
             // each temp clip's per-slot sample rate depends on whether the slot got real audio or silence.
             // The concat demuxer then uses the first clip's stream params for subsequent clips, playing
             // mismatched samples at the wrong rate (the reported "shrunken audio").
-            string audioRateArg = targetAudioLayout != null ? "-ar 48000 " : "";
+            // Clips joined from different videos can differ the same way, and in channel count.
+            string audioRateArg = normalizeAudio ? "-ar 48000 -ac 2 " : targetAudioLayout != null ? "-ar 48000 " : "";
+            string videoFilterArgs = !copyVideo && !string.IsNullOrEmpty(videoFilter) ? $"-vf \"{videoFilter}\" " : "";
             // Keep the level prefix that FFmpegErrorCollector reads
             string verboseFlag = filterArgs.Length > 0 || extraInputArgs.Length > 0 ? "-v level+verbose " : "";
             string clipStartStr = startTime.ToString(CultureInfo.InvariantCulture);
             string clipDurationStr = duration.ToString(CultureInfo.InvariantCulture);
 
             string arguments = $"-y {verboseFlag}-ss {clipStartStr} -t {clipDurationStr} " +
-                             $"-i \"{inputFilePath}\" {extraInputArgs}{filterArgs}{mapArgs}-c:v {videoCodec} {presetArgs} {qualityArgs} {fpsArg} " +
+                             $"-i \"{inputFilePath}\" {extraInputArgs}{filterArgs}{mapArgs}{videoFilterArgs}-c:v {videoCodec} {presetArgs} {qualityArgs} {fpsArg} " +
                              $"-c:a aac -b:a {settings.ClipAudioQuality} {audioRateArg}{metadataArgs}-t {clipDurationStr} -movflags +faststart \"{outputFilePath}\"";
             Log.Information("Extracting clip (re-encode)");
             Log.Information($"FFmpeg arguments: {arguments}");
@@ -893,6 +909,158 @@ namespace Segra.Backend.Media
             }
         }
 
+
+        // Joins whole sessions into a new session by stream copy only, since re-encoding hours of video
+        // would take too long. Each session's bookmarks move by the length of the sessions before it.
+        public static async Task MergeSessions(List<Content> sessions)
+        {
+            using var work = BackgroundWork.Begin();
+            int id = Guid.NewGuid().GetHashCode();
+            // For the progress card's thumbnail; outputType tells the frontend it isn't a clip
+            var segments = sessions.Select((session, i) => new Segment
+            {
+                Id = i,
+                Type = session.Type.ToString(),
+                EndTime = session.Duration.TotalSeconds,
+                FileName = session.FileName,
+                FilePath = session.FilePath,
+                Game = session.Game
+            }).ToList();
+            Task SendProgress(double progress, string? error = null) =>
+                MessageService.SendFrontendMessage("ClipProgress", new { id, progress, segments, error, outputType = "Session" });
+
+            string? concatFilePath = null;
+            string? outputFilePath = null;
+            try
+            {
+                await SendProgress(0);
+                if (!FFmpegService.FFmpegExists())
+                {
+                    Log.Error($"FFmpeg executable not found at path: {FFmpegService.GetFFmpegPath()}");
+                    await SendProgress(-1, "FFmpeg not found");
+                    return;
+                }
+
+                if (sessions.Any(s => string.IsNullOrEmpty(s.FilePath) || !File.Exists(s.FilePath)))
+                {
+                    Log.Warning($"[Clip {id}] A session to merge is missing on disk, not merging");
+                    await SendProgress(-1, "找不到其中一支錄影的檔案");
+                    return;
+                }
+
+                if (!await CanMergeWithoutReencoding(sessions))
+                {
+                    Log.Warning($"[Clip {id}] Sessions differ in video or audio format, not merging");
+                    await SendProgress(-1, "這些錄影的格式不同，無法直接合併");
+                    return;
+                }
+
+                long neededBytes = sessions.Sum(s => new FileInfo(s.FilePath).Length);
+                if (StorageService.GetContentDriveFreeBytes() is long freeBytes && freeBytes < neededBytes)
+                {
+                    await SendProgress(-1, "磁碟空間不足");
+                    _ = MessageService.ShowModal(
+                        "合併失敗",
+                        $"合併後的錄影大約需要 {neededBytes / 1e9:F1} GB 的空間，請先清出錄影儲存磁碟的空間。",
+                        "error");
+                    return;
+                }
+
+                Content first = sessions[0];
+                string outputFolder = PathUtils.Combine(Settings.Instance.ContentFolder, FolderNames.Sessions, StorageService.SanitizeGameNameForFolder(first.Game));
+                Directory.CreateDirectory(outputFolder);
+                outputFilePath = GetUniqueOutputFilePath(PathUtils.Combine(outputFolder, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.mp4"));
+
+                concatFilePath = PathUtils.Combine(Path.GetTempPath(), $"concat_list_{Guid.NewGuid()}.txt");
+                await File.WriteAllLinesAsync(concatFilePath, sessions.Select(s => FFmpegService.BuildConcatListLine(s.FilePath)));
+
+                // The data track holds the old bookmark chapters; the merged bookmarks are written to the metadata below
+                string trackNameArgs = string.Concat((first.AudioTrackNames ?? []).Select((name, i) =>
+                    $"-metadata:s:a:{i} title=\"{name.Replace("\"", "\\\"")}\" "));
+                try
+                {
+                    await FFmpegService.RunWithProgress(id,
+                        $"-y -f concat -safe 0 -i \"{concatFilePath}\" -map 0 -map -0:d -c copy -map_chapters -1 {trackNameArgs}-avoid_negative_ts make_zero \"{outputFilePath}\"",
+                        sessions.Sum(s => s.Duration.TotalSeconds),
+                        progress => _ = SendProgress(Math.Min(progress, 1.0) * 95),
+                        process =>
+                        {
+                            lock (ProcessLock)
+                            {
+                                ActiveFFmpegProcesses[id] = new List<Process> { process };
+                            }
+                        });
+                }
+                finally
+                {
+                    lock (ProcessLock)
+                    {
+                        ActiveFFmpegProcesses.Remove(id);
+                    }
+                }
+
+                if (!File.Exists(outputFilePath))
+                    throw new Exception("Failed to create the merged session");
+                await EnsureFileReady(outputFilePath);
+                await SendProgress(97);
+
+                var bookmarks = new List<Bookmark>();
+                TimeSpan offset = TimeSpan.Zero;
+                foreach (var session in sessions)
+                {
+                    bookmarks.AddRange(session.Bookmarks.Select(b => new Bookmark { Type = b.Type, Subtype = b.Subtype, Time = b.Time + offset, AiRating = b.AiRating }));
+                    offset += session.Duration;
+                }
+
+                await ContentService.CreateMetadataFile(outputFilePath, Content.ContentType.Session, first.Game, bookmarks, igdbId: first.IgdbId, audioTrackNames: first.AudioTrackNames);
+                await ContentService.CreateThumbnail(outputFilePath, Content.ContentType.Session);
+                await ContentService.CreateWaveformFile(outputFilePath, Content.ContentType.Session);
+                await SendProgress(99);
+
+                await SettingsService.LoadContentFromFolderIntoState(sendToFrontend: false);
+                await MessageService.SendStateToFrontend("Sessions merged");
+                await SendProgress(100);
+            }
+            catch (Exception ex)
+            {
+                bool wasCancelled;
+                lock (ProcessLock)
+                {
+                    wasCancelled = CancelledClipIds.Remove(id);
+                }
+
+                if (!string.IsNullOrEmpty(outputFilePath))
+                {
+                    SafeDelete(outputFilePath);
+                }
+
+                if (wasCancelled)
+                {
+                    Log.Information($"[Clip {id}] Session merge stopped due to user cancellation");
+                    return;
+                }
+
+                Log.Error(ex, $"[Clip {id}] Error merging sessions");
+                string cardError = ex.Message;
+                if (ex is FFmpegException ffEx)
+                {
+                    cardError = FFmpegErrors.Summarize(ffEx);
+                    _ = MessageService.ShowModal("合併失敗", FFmpegErrors.DescribeForUser(ffEx), "error");
+                }
+                await SendProgress(-1, cardError);
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(concatFilePath))
+                {
+                    SafeDelete(concatFilePath);
+                }
+                lock (ProcessLock)
+                {
+                    CancelledClipIds.Remove(id);
+                }
+            }
+        }
 
         public static async void CancelClip(int clipId)
         {
@@ -973,6 +1141,90 @@ namespace Segra.Backend.Media
             while (File.Exists(Path.Combine(outputFolder, $"{sanitizedOriginalBase}_clip_{i}.mp4")))
                 i++;
             return i;
+        }
+
+        /// <summary>
+        /// Whether merging these whole videos can skip re-encoding. Sessions are copied entirely, so
+        /// their audio tracks must match as well; other videos only copy their video.
+        /// </summary>
+        public static async Task<bool> CanMergeWithoutReencoding(List<Content> contents)
+        {
+            if (contents.Count < 2) return false;
+            List<string> paths = contents.Select(c => c.FilePath).ToList();
+            if (contents.Any(c => c.Type != Content.ContentType.Session))
+                return await HaveSameStreamFormats(paths, includeAudio: false);
+
+            // Tracks are matched by device name everywhere else, so a different device is a different track
+            List<string> firstTrackNames = contents[0].AudioTrackNames ?? [];
+            return contents.All(c => (c.AudioTrackNames ?? []).SequenceEqual(firstTrackNames, StringComparer.OrdinalIgnoreCase))
+                && await HaveSameStreamFormats(paths, includeAudio: true);
+        }
+
+        // Copied streams are decoded with the first file's headers, so they must match byte for byte
+        private static async Task<bool> HaveSameStreamFormats(List<string> inputFilePaths, bool includeAudio)
+        {
+            StreamFormats? first = null;
+            foreach (string inputFilePath in inputFilePaths)
+            {
+                StreamFormats? formats = await GetStreamFormats(inputFilePath);
+                if (formats == null) return false;
+                first ??= formats;
+                if (!formats.Video.SequenceEqual(first.Video) || (includeAudio && !formats.Audio.SequenceEqual(first.Audio)))
+                    return false;
+            }
+            return first != null;
+        }
+
+        private static async Task<StreamFormats?> GetStreamFormats(string filePath)
+        {
+            string key;
+            try
+            {
+                var info = new FileInfo(filePath);
+                if (!info.Exists) return null;
+                key = $"{filePath}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+
+            if (StreamFormatsCache.TryGetValue(key, out StreamFormats? cached))
+                return cached;
+
+            StreamFormats? formats = await Mp4BoxReader.ReadStreamFormatsAsync(filePath);
+            StreamFormatsCache[key] = formats;
+            return formats;
+        }
+
+        // Scales every video to the largest size, and tone maps HDR ones when they're mixed with SDR
+        private static async Task<Dictionary<string, string?>> BuildJoinVideoFilters(List<string> inputFilePaths)
+        {
+            var formats = new Dictionary<string, (int Width, int Height, bool IsHdr)?>(StringComparer.OrdinalIgnoreCase);
+            foreach (string inputFilePath in inputFilePaths)
+            {
+                formats[inputFilePath] = await FFmpegService.GetVideoFormat(inputFilePath);
+            }
+
+            var filters = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            var known = formats.Values.Where(f => f.HasValue).Select(f => f!.Value).ToList();
+            if (known.Count == 0) return filters;
+
+            var largest = known.MaxBy(f => f.Width * f.Height);
+            bool sameSize = known.Count == formats.Count && known.All(f => f.Width == largest.Width && f.Height == largest.Height);
+            bool mixedHdr = known.Any(f => f.IsHdr) && known.Any(f => !f.IsHdr);
+
+            foreach (var (inputFilePath, format) in formats)
+            {
+                var parts = new List<string>();
+                if (mixedHdr && format?.IsHdr == true)
+                    parts.Add(FFmpegService.BuildHdrToSdrFilter());
+                if (!sameSize)
+                    parts.Add($"scale={largest.Width}:{largest.Height}:force_original_aspect_ratio=decrease:force_divisible_by=2," +
+                              $"pad={largest.Width}:{largest.Height}:-1:-1,setsar=1");
+                filters[inputFilePath] = parts.Count > 0 ? string.Join(",", parts) : null;
+            }
+            return filters;
         }
 
         private static List<string>? BuildUnionAudioLayout(List<List<string>?> perSegmentTrackNames)

@@ -180,6 +180,14 @@ namespace Segra.Backend.App
                             root.TryGetProperty("Parameters", out JsonElement clipParameterElement);
                             _ = Task.Run(() => HandleCreateClip(clipParameterElement));
                             break;
+                        case "MergeContent":
+                            root.TryGetProperty("Parameters", out JsonElement mergeParameterElement);
+                            _ = Task.Run(() => HandleMergeContent(mergeParameterElement));
+                            break;
+                        case "CheckMerge":
+                            root.TryGetProperty("Parameters", out JsonElement checkMergeParameterElement);
+                            _ = Task.Run(() => HandleCheckMerge(checkMergeParameterElement));
+                            break;
                         case "CreateAiClip":
                             root.TryGetProperty("Parameters", out JsonElement aiClipParameterElement);
                             _ = Task.Run(() => HandleCreateAiClip(aiClipParameterElement));
@@ -628,6 +636,82 @@ namespace Segra.Backend.App
                 await SettingsService.LoadContentFromFolderIntoState(true);
             }
         }
+
+        // Joins whole videos, in the given order, into a new session (sessions) or a new clip (the rest)
+        private static async Task HandleMergeContent(JsonElement message)
+        {
+            Log.Information($"MergeContent: {message}");
+
+            List<(string FileName, Content.ContentType Type)> items = ReadContentItems(message);
+            List<Content> contents = FindContents(items);
+            if (contents.Count != items.Count)
+            {
+                Log.Warning($"{items.Count - contents.Count} of the videos to merge were not found in state");
+            }
+            if (contents.Count < 2)
+            {
+                return;
+            }
+
+            if (contents.All(c => c.Type == Content.ContentType.Session))
+            {
+                await ClipService.MergeSessions(contents);
+                return;
+            }
+
+            var segments = contents.Select((content, i) => new Segment
+            {
+                Id = i,
+                Type = content.Type.ToString(),
+                StartTime = 0,
+                EndTime = content.Duration.TotalSeconds,
+                FileName = content.FileName,
+                FilePath = content.FilePath,
+                Game = content.Game,
+                IgdbId = content.IgdbId
+            }).ToList();
+
+            await ClipService.CreateClips(segments, copyMatchingVideo: true);
+        }
+
+        // Tells the frontend whether merging the selected videos would have to re-encode them
+        private static async Task HandleCheckMerge(JsonElement message)
+        {
+            List<(string FileName, Content.ContentType Type)> items = ReadContentItems(message);
+            List<Content> contents = FindContents(items);
+            bool fast = contents.Count == items.Count && await ClipService.CanMergeWithoutReencoding(contents);
+            await SendFrontendMessage("MergeCheck", new { fileNames = items.Select(i => i.FileName).ToList(), fast });
+        }
+
+        // Items: [{ FileName, ContentType }], the same shape DeleteMultipleContent takes
+        private static List<(string FileName, Content.ContentType Type)> ReadContentItems(JsonElement message)
+        {
+            var items = new List<(string, Content.ContentType)>();
+            if (message.ValueKind != JsonValueKind.Object ||
+                !message.TryGetProperty("Items", out JsonElement itemsElement) ||
+                itemsElement.ValueKind != JsonValueKind.Array)
+            {
+                return items;
+            }
+
+            foreach (var item in itemsElement.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object &&
+                    item.TryGetProperty("FileName", out JsonElement fileNameElement) &&
+                    item.TryGetProperty("ContentType", out JsonElement contentTypeElement) &&
+                    fileNameElement.GetString() is string fileName &&
+                    Enum.TryParse(contentTypeElement.GetString(), true, out Content.ContentType contentType))
+                {
+                    items.Add((fileName, contentType));
+                }
+            }
+            return items;
+        }
+
+        private static List<Content> FindContents(List<(string FileName, Content.ContentType Type)> items) =>
+            items.Select(item => AppState.Instance.Content.FirstOrDefault(c => c.FileName == item.FileName && c.Type == item.Type))
+                .OfType<Content>()
+                .ToList();
 
         private static async Task SetVideoLocationAsync()
         {

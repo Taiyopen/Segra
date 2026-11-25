@@ -5,7 +5,7 @@ import { Content, ContentType, MENU_ITEM, MENU_ITEM_LABELS } from '../Models/typ
 import { useScroll } from '../Context/ScrollContext';
 import { useLayoutEffect, useRef, useState, useMemo, useEffect, useCallback } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { FileUp, Trash2, Inbox, FolderOutput } from 'lucide-react';
+import { FileUp, Trash2, Inbox, FolderOutput, Merge } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { sendMessageToBackend } from '../Utils/MessageUtils';
 import {
@@ -23,6 +23,7 @@ import ContentFilters, { SortOption } from './ContentFilters';
 import { useModal } from '../Context/ModalContext';
 import { useImports } from '../Context/ImportContext';
 import Button from './Button';
+import MergeModal from './MergeModal';
 import { useDeleteConfirmation } from '../Hooks/useDeleteConfirmation';
 
 // Escape a filename for use inside a CSS attribute-selector string. Windows
@@ -51,7 +52,7 @@ export default function ContentPage({
   const state = useAppState();
   const { setSelectedVideo, stickySourceCategory } = useSelectedVideo();
   const { scrollPositions, setScrollPosition } = useScroll();
-  const { isModalOpen } = useModal();
+  const { isModalOpen, openModal, closeModal } = useModal();
   const confirmDelete = useDeleteConfirmation();
   const { imports } = useImports();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -271,6 +272,91 @@ export default function ContentPage({
     },
     [selectedItems, contentType, state.content],
   );
+
+  // Merging is offered where the result has a clear home: sessions become a new session, the rest a new clip
+  const canMerge =
+    contentType === 'Session' ||
+    contentType === 'Buffer' ||
+    contentType === 'Clip' ||
+    contentType === 'Highlight';
+  // Sticky leftovers of another type can sit in the selection, so only this page's own videos are merged
+  const mergeItems = useMemo(
+    () =>
+      canMerge
+        ? contentItems.filter(
+            (item) => item.type === contentType && selectedItems.has(item.fileName),
+          )
+        : [],
+    [canMerge, contentItems, contentType, selectedItems],
+  );
+  // Whether a selection can be merged without re-encoding, keyed by its sorted file names
+  const [mergeChecks, setMergeChecks] = useState<Record<string, boolean>>({});
+  const requestedMergeChecks = useRef(new Set<string>());
+  const mergeKey = useMemo(
+    () =>
+      mergeItems
+        .map((item) => item.fileName)
+        .sort()
+        .join('|'),
+    [mergeItems],
+  );
+  const mergeIsFast: boolean | undefined = mergeChecks[mergeKey];
+
+  useEffect(() => {
+    if (mergeItems.length < 2 || requestedMergeChecks.current.has(mergeKey)) return;
+    const timer = setTimeout(() => {
+      requestedMergeChecks.current.add(mergeKey);
+      sendMessageToBackend('CheckMerge', {
+        Items: mergeItems.map((item) => ({ FileName: item.fileName, ContentType: item.type })),
+      });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [mergeKey, mergeItems]);
+
+  useEffect(() => {
+    const handleMergeCheck = (event: CustomEvent<{ method: string; content: any }>) => {
+      if (event.detail.method !== 'MergeCheck') return;
+      const { fileNames, fast } = event.detail.content as { fileNames: string[]; fast: boolean };
+      setMergeChecks((prev) => ({ ...prev, [[...fileNames].sort().join('|')]: fast }));
+    };
+    window.addEventListener('websocket-message', handleMergeCheck as EventListener);
+    return () => window.removeEventListener('websocket-message', handleMergeCheck as EventListener);
+  }, []);
+
+  // Re-encoding hours of video takes far too long, so sessions only merge when they can be copied
+  const isSessionPage = contentType === 'Session';
+  const isMergeDisabled = mergeItems.length < 2 || (isSessionPage && mergeIsFast !== true);
+  const mergeHint =
+    mergeItems.length < 2
+      ? '至少選取兩支才能合併'
+      : mergeIsFast !== false
+        ? undefined
+        : isSessionPage
+          ? '這些錄影的影片或音訊設定不同，合併要重新編碼，完整錄影太長了，所以無法合併。'
+          : '這些影片的錄影設定不同，會用剪輯片段的設定重新編碼。';
+
+  const handleMergeSelected = () => {
+    const items = [...mergeItems].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    );
+    if (items.length < 2) return;
+
+    openModal(
+      <MergeModal
+        items={items}
+        slow={mergeIsFast === false}
+        onMerge={(ordered) => {
+          sendMessageToBackend('MergeContent', {
+            Items: ordered.map((item) => ({ FileName: item.fileName, ContentType: item.type })),
+          });
+          setSelectedItems(new Set());
+          closeModal();
+        }}
+        onClose={closeModal}
+      />,
+      { size: 'lg' },
+    );
+  };
 
   const selectedPendingEditNeedsTargetChoice = useMemo(() => {
     if (contentType !== 'PendingEdit' || selectedItems.size === 0) return false;
@@ -794,6 +880,23 @@ export default function ContentPage({
                   移出準備刪除
                 </Button>
               ))}
+            {canMerge && (
+              <span
+                className={`inline-flex ${mergeHint ? 'tooltip tooltip-top tooltip-primary [&::before]:delay-200 [&::after]:delay-200' : ''}`}
+                data-tip={mergeHint}
+              >
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 border border-base-400"
+                  disabled={isMergeDisabled}
+                  onClick={handleMergeSelected}
+                >
+                  <Merge size={16} />
+                  {mergeIsFast === false && !isSessionPage ? '合併（較慢）' : '合併'}
+                </Button>
+              </span>
+            )}
             <Button variant="danger" size="sm" className="h-8" onClick={handleDeleteSelected}>
               <Trash2 size={16} />
               刪除
