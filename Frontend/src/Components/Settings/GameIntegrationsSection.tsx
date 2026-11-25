@@ -1,6 +1,23 @@
+import { useState } from 'react';
 import { useSettings } from '../../Context/SettingsContext';
 import { sendMessageToBackend } from '../../Utils/MessageUtils';
 import { GameIntegrations } from '../../Models/types';
+
+// Logo files are named after the integration id; integrations without one show their name
+const LOGOS = import.meta.glob<string>('../../assets/game-logos/*.webp', {
+  eager: true,
+  import: 'default',
+});
+
+// Every logo gets the same area, so square ones aren't dwarfed by wide ones
+const LOGO_AREA = 4800;
+const LOGO_MAX_HEIGHT = 48;
+
+const getLogoSize = (img: HTMLImageElement) => {
+  const ratio = img.naturalWidth / img.naturalHeight;
+  const height = Math.min(Math.sqrt(LOGO_AREA / ratio), LOGO_MAX_HEIGHT);
+  return { width: height * ratio, height };
+};
 
 interface GameIntegration {
   id: string;
@@ -41,6 +58,64 @@ const GAME_INTEGRATIONS: GameIntegration[] = [
     settingsKey: 'rocketLeague',
     bookmarks: ['Goals', 'Assists'],
     backgroundImage: 'https://segra.tv/api/games/cover/ar5u6d',
+  },
+  {
+    id: 'valorant',
+    name: 'Valorant',
+    settingsKey: 'valorant',
+    bookmarks: ['Kills', 'Deaths'],
+    backgroundImage: 'https://segra.tv/api/games/cover/cocqbp',
+  },
+  {
+    id: 'battlefield-6',
+    name: 'Battlefield 6',
+    settingsKey: 'battlefield6',
+    bookmarks: ['Kills', 'Deaths'],
+    backgroundImage: 'https://segra.tv/api/games/cover/coa5zt',
+  },
+  {
+    id: 'deadlock',
+    name: 'Deadlock',
+    settingsKey: 'deadlock',
+    bookmarks: ['Kills', 'Assists', 'Deaths'],
+    backgroundImage: 'https://segra.tv/api/games/cover/scuhl8',
+  },
+  {
+    id: 'wardogs',
+    name: 'WARDOGS',
+    settingsKey: 'wardogs',
+    bookmarks: ['Kills', 'Deaths'],
+    backgroundImage: 'https://segra.tv/api/games/cover/cocs6d',
+  },
+  {
+    id: 'fortnite',
+    name: 'Fortnite',
+    settingsKey: 'fortnite',
+    bookmarks: ['Kills', 'Deaths'],
+    backgroundImage: 'https://segra.tv/api/games/cover/cocxbi',
+  },
+  {
+    id: 'overwatch',
+    name: 'Overwatch',
+    settingsKey: 'overwatch',
+    bookmarks: ['Kills', 'Assists', 'Deaths'],
+    backgroundImage: 'https://segra.tv/api/games/cover/cocqgt',
+    isBeta: true,
+    warningText: '擊殺和助攻要關閉色盲模式才偵測得到。',
+  },
+  {
+    id: 'the-finals',
+    name: 'THE FINALS',
+    settingsKey: 'theFinals',
+    bookmarks: ['Kills', 'Deaths'],
+    backgroundImage: 'https://segra.tv/api/games/cover/cod6ev',
+  },
+  {
+    id: 'modern-warfare-4',
+    name: 'Call of Duty: Modern Warfare 4',
+    settingsKey: 'modernWarfare4',
+    bookmarks: ['Kills', 'Deaths'],
+    backgroundImage: 'https://segra.tv/api/games/cover/coc4mu',
   },
   {
     id: 'gta',
@@ -96,6 +171,7 @@ const GAME_INTEGRATIONS: GameIntegration[] = [
       '從 VRChat 的輸出日誌偵測 VVMW 世界影片播放。PlaybackStart 和 PlaybackEnded 都要帶 Url，而且要是同一支影片（正規化後比對）。PlaybackEnded 之後會清掉暫存狀態，所以下一次 PlaybackStart（就算是同一個 Url）會重新計算。結束前重複收到 PlaybackStart 會保留第一次的開始時間。片段優先從重播緩衝的尾端擷取；有完整錄影時會用完整錄影。',
   },
 ];
+GAME_INTEGRATIONS.sort((a, b) => a.name.localeCompare(b.name));
 
 const BOOKMARK_BADGE_LABELS: Record<string, string> = {
   Kills: '擊殺',
@@ -136,6 +212,9 @@ function GameIntegrationCard({
   showBackground,
   onToggle,
 }: GameIntegrationCardProps) {
+  const logo = LOGOS[`../../assets/game-logos/${integration.id}.webp`];
+  const [logoSize, setLogoSize] = useState<{ width: number; height: number }>();
+
   return (
     <div className="relative bg-base-200 p-4 rounded-lg border border-custom overflow-hidden">
       {/* Background image */}
@@ -149,8 +228,19 @@ function GameIntegrationCard({
         />
       )}
       <div className="relative z-10 flex flex-col h-full">
-        <div className="flex items-center gap-2 mb-2">
-          <h3 className="text-lg font-semibold">{integration.name}</h3>
+        <div className="flex items-center gap-2 mb-2 min-h-12">
+          {logo ? (
+            <img
+              src={logo}
+              alt={integration.name}
+              title={integration.name}
+              onLoad={(e) => setLogoSize(getLogoSize(e.currentTarget))}
+              style={logoSize}
+              className="h-10 min-w-0 max-w-full object-contain object-left drop-shadow-md"
+            />
+          ) : (
+            <h3 className="text-lg font-semibold">{integration.name}</h3>
+          )}
           {integration.isBeta && (
             <span className="badge badge-primary badge-sm drop-shadow-md">測試版</span>
           )}

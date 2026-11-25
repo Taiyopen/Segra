@@ -1714,5 +1714,29 @@ namespace Segra.Backend.Core.Models
 
         [JsonPropertyName("vrChat")]
         public GameIntegrationSettings VrChat { get; set; } = new GameIntegrationSettings(true);
+
+        [JsonPropertyName("wardogs")]
+        public GameIntegrationSettings Wardogs { get; set; } = new GameIntegrationSettings(true);
+
+        [JsonPropertyName("deadlock")]
+        public GameIntegrationSettings Deadlock { get; set; } = new GameIntegrationSettings(true);
+
+        [JsonPropertyName("battlefield6")]
+        public GameIntegrationSettings Battlefield6 { get; set; } = new GameIntegrationSettings(true);
+
+        [JsonPropertyName("valorant")]
+        public GameIntegrationSettings Valorant { get; set; } = new GameIntegrationSettings(true);
+
+        [JsonPropertyName("overwatch")]
+        public GameIntegrationSettings Overwatch { get; set; } = new GameIntegrationSettings(true);
+
+        [JsonPropertyName("fortnite")]
+        public GameIntegrationSettings Fortnite { get; set; } = new GameIntegrationSettings(true);
+
+        [JsonPropertyName("theFinals")]
+        public GameIntegrationSettings TheFinals { get; set; } = new GameIntegrationSettings(true);
+
+        [JsonPropertyName("modernWarfare4")]
+        public GameIntegrationSettings ModernWarfare4 { get; set; } = new GameIntegrationSettings(true);
     }
 }

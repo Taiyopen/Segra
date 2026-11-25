@@ -269,6 +269,14 @@ export interface GameIntegrations {
   warThunder: GameIntegrationSettings;
   gta: GameIntegrationSettings;
   vrChat: GameIntegrationSettings;
+  wardogs: GameIntegrationSettings;
+  deadlock: GameIntegrationSettings;
+  battlefield6: GameIntegrationSettings;
+  valorant: GameIntegrationSettings;
+  overwatch: GameIntegrationSettings;
+  fortnite: GameIntegrationSettings;
+  theFinals: GameIntegrationSettings;
+  modernWarfare4: GameIntegrationSettings;
 }
 
 export type ClipEncoder = 'gpu' | 'cpu';
@@ -603,6 +611,14 @@ export const initialSettings: Settings = {
     warThunder: { enabled: true },
     gta: { enabled: true },
     vrChat: { enabled: true },
+    wardogs: { enabled: true },
+    deadlock: { enabled: true },
+    battlefield6: { enabled: true },
+    valorant: { enabled: true },
+    overwatch: { enabled: true },
+    fortnite: { enabled: true },
+    theFinals: { enabled: true },
+    modernWarfare4: { enabled: true },
   },
 };
 
