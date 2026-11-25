@@ -418,6 +418,7 @@ export interface Settings {
   encoder: 'gpu' | 'cpu';
   codec: Codec | null;
   storageLimit: number;
+  unlimitedStorage: boolean; // Never moves old recordings to 準備刪除 to stay under storageLimit
   readyToDeleteWarningCount: number;
   contentFolder: string;
   cacheFolder: string;
@@ -523,6 +524,7 @@ export const initialSettings: Settings = {
   encoder: 'gpu',
   codec: null,
   storageLimit: 100,
+  unlimitedStorage: false,
   readyToDeleteWarningCount: 10,
   contentFolder: '',
   cacheFolder: '',

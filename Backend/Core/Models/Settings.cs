@@ -45,6 +45,7 @@ namespace Segra.Backend.Core.Models
         private string? _selectedOBSVersion = null; // null means automatic (latest non-beta)
         private bool _pendingOBSUpdate = false;
         private int _storageLimit = 100;
+        private bool _unlimitedStorage = false;
         private int _readyToDeleteWarningCount = 10;
         private List<DeviceSetting> _inputDevices = new List<DeviceSetting>();
         private List<DeviceSetting> _outputDevices = new List<DeviceSetting>();
@@ -348,6 +349,17 @@ namespace Segra.Backend.Core.Models
             set
             {
                 _storageLimit = value;
+            }
+        }
+
+        // Turns off the storage limit check. The low drive space stop while recording still applies.
+        [JsonPropertyName("unlimitedStorage")]
+        public bool UnlimitedStorage
+        {
+            get => _unlimitedStorage;
+            set
+            {
+                _unlimitedStorage = value;
             }
         }
 

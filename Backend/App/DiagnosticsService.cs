@@ -403,7 +403,7 @@ namespace Segra.Backend.App
             Log.Information($"Cache folder: {s.CacheFolder}");
             LogDriveInfo("Cache folder drive", s.CacheFolder);
             Log.Information($"Current content size: {AppState.Instance.CurrentFolderSizeGb:F2} GB");
-            Log.Information($"Storage limit: {s.StorageLimit} GB");
+            Log.Information(s.UnlimitedStorage ? "Storage limit: Unlimited" : $"Storage limit: {s.StorageLimit} GB");
 
             var byType = AppState.Instance.Content
                 .GroupBy(c => c.Type)

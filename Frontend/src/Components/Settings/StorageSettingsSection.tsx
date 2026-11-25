@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FolderInput } from 'lucide-react';
 import { CONTENT_TYPE_FOLDER, Settings as SettingsType } from '../../Models/types';
 import { sendMessageToBackend } from '../../Utils/MessageUtils';
+import { clampInt } from '../../Utils/NumberUtils';
 import { useModal } from '../../Context/ModalContext';
 import ConfirmationModal from '../ConfirmationModal';
 import Button from '../Button';
@@ -131,36 +132,50 @@ export default function StorageSettingsSection({
     sendMessageToBackend('SetCacheLocation');
   };
 
-  const handleStorageLimitBlur = () => {
+  // A limit below the current folder size makes the next check move older recordings to 準備刪除
+  const confirmLimit = (limitGb: number, onConfirm: () => void, onCancel?: () => void) => {
     const currentFolderSizeGb = appState.currentFolderSizeGb;
-    const numericLimit = Number(localStorageLimit) || 1; // Default to 1 if empty/invalid
-
-    // Update display if empty/invalid
-    if (!localStorageLimit || isNaN(Number(localStorageLimit))) {
-      setLocalStorageLimit('1');
+    if (limitGb >= currentFolderSizeGb) {
+      onConfirm();
+      return;
     }
 
-    // Check if the new limit is below the current folder size
-    if (numericLimit < currentFolderSizeGb) {
-      openModal(
-        <ConfirmationModal
-          title="儲存上限提醒"
-          description={`你輸入的儲存上限（${numericLimit} GB）比目前資料夾的大小（${currentFolderSizeGb.toFixed(2)} GB）還小。\n\n較舊的錄影會被移到「準備刪除」，直到你在那裡刪除它們。\n\n確定要繼續嗎？`}
-          confirmText="套用上限"
-          cancelText="取消"
-          onConfirm={() => {
-            updateSettings({ storageLimit: numericLimit });
-            closeModal();
-          }}
-          onCancel={() => {
-            // Reset to the previous value
-            setLocalStorageLimit(String(settings.storageLimit));
-            closeModal();
-          }}
-        />,
-      );
+    openModal(
+      <ConfirmationModal
+        title="儲存上限提醒"
+        description={`儲存上限（${limitGb} GB）比目前資料夾的大小（${currentFolderSizeGb.toFixed(2)} GB）還小。\n\n較舊的錄影會被移到「準備刪除」，直到你在那裡刪除它們。\n\n確定要繼續嗎？`}
+        confirmText="套用上限"
+        cancelText="取消"
+        onConfirm={() => {
+          onConfirm();
+          closeModal();
+        }}
+        onCancel={() => {
+          onCancel?.();
+          closeModal();
+        }}
+      />,
+    );
+  };
+
+  const handleStorageLimitBlur = () => {
+    const numericLimit = clampInt(localStorageLimit, 1, 2147483647, 1);
+    setLocalStorageLimit(String(numericLimit));
+    if (numericLimit === settings.storageLimit) return;
+
+    confirmLimit(
+      numericLimit,
+      () => updateSettings({ storageLimit: numericLimit }),
+      // Reset to the previous value
+      () => setLocalStorageLimit(String(settings.storageLimit)),
+    );
+  };
+
+  const handleUnlimitedChange = (unlimited: boolean) => {
+    if (unlimited) {
+      updateSettings({ unlimitedStorage: true });
     } else {
-      updateSettings({ storageLimit: numericLimit });
+      confirmLimit(settings.storageLimit, () => updateSettings({ unlimitedStorage: false }));
     }
   };
 
@@ -229,16 +244,35 @@ export default function StorageSettingsSection({
             <span className="label-text text-base-content">儲存上限（GB）</span>
           </label>
 
-          <input
-            type="number"
-            name="storageLimit"
-            value={localStorageLimit}
-            onChange={(e) => setLocalStorageLimit(e.target.value)}
-            onBlur={handleStorageLimitBlur}
-            placeholder="設定最多可用幾 GB"
-            min="1"
-            className="input input-bordered bg-base-200 w-full block outline-none focus:border-base-400"
-          />
+          <div className="join w-full">
+            <input
+              type="number"
+              name="storageLimit"
+              value={settings.unlimitedStorage ? '' : localStorageLimit}
+              onChange={(e) => setLocalStorageLimit(e.target.value)}
+              onBlur={handleStorageLimitBlur}
+              disabled={settings.unlimitedStorage}
+              placeholder={settings.unlimitedStorage ? '不限' : '設定最多可用幾 GB'}
+              min="1"
+              className="input input-bordered join-item bg-base-200 w-full block outline-none focus:border-base-400 disabled:bg-base-200 disabled:border-base-400 disabled:placeholder:opacity-100 disabled:placeholder:text-base-content/50"
+            />
+            {/* Positioned like the input, so its left border paints over the input's edge */}
+            <label className="btn btn-secondary bg-base-200 hover:bg-base-300 border-base-400 hover:border-base-400 font-semibold join-item gap-2 relative">
+              <input
+                type="checkbox"
+                name="unlimitedStorage"
+                checked={settings.unlimitedStorage}
+                onChange={(e) => handleUnlimitedChange(e.target.checked)}
+                className="checkbox checkbox-primary checkbox-sm"
+              />
+              不限
+            </label>
+          </div>
+          <div className="mt-1 px-1 text-xs opacity-70 leading-snug">
+            {settings.unlimitedStorage
+              ? '不會為了騰出空間把影片移到「準備刪除」。磁碟快滿時錄影會停止。'
+              : '超過上限時，較舊的完整錄影與重播緩衝會移到「準備刪除」。'}
+          </div>
         </div>
 
         {/* Ready-to-delete warning count */}
