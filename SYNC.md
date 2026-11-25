@@ -210,7 +210,7 @@
 | 複製到剪貼簿的執行緒加 try/catch | ★★ | **要，照抄。** `WindowsPlatform.cs:165`，理由同上 |
 | 上傳不再 10 分鐘逾時 | ★★ | **要，一行。** `UploadService.cs:19`；大檔傳超過 10 分鐘會被中斷 |
 | 算資料夾大小時跳過沒權限的子資料夾 | ★★ | **要。** `StorageService.cs:267`（同檔 `:226` 一起）；碰到沒權限的資料夾會整個出錯 |
-| 遊戲記錄檔讀到半行時等讀完整才處理 | ★★ | **要，照抄。** Minecraft、Rust、Dragonwilds 用這個。VRChat VVMW 讀記錄檔是自己寫的（`VrChatVvmwIntegration.cs:204`），可能有同樣問題，另外處理 |
+| 遊戲記錄檔讀到半行時等讀完整才處理 | ★★ | **要，照抄。** Minecraft、Rust、Dragonwilds 用這個。VRChat VVMW 讀記錄檔是自己寫的（`VrChatVvmwIntegration.cs:204`），可能有同樣問題，另外處理（2026-11-25 已做，`61df9ab`，`sync/v1.9.8-6-hdr`：LogTail 只處理到最後一個換行；VVMW 那份還沒看） |
 | 數字輸入加上下限（新增 `NumberUtils.clampInt`） | ★★ | **要，手移。** fork 拆成 `CaptureModeSection`、`ClipSettingsSection`（含 fork 自己的 `:397`）、`VideoSettingsSection`、`GameDetectionSection`、`StorageSettingsSection`，逐一換 |
 | 容量警告視窗被關掉時也回覆後端（`ModalContext` 加 `onDismiss`） | ★★ | **要。** 現在按 Esc 關掉，後端會一直等回應 |
 | video.tsx：方向鍵音量讀 state；目前區段只找同一支影片；新區段沿用同影片上一段的靜音軌 | ★★ | **要，手移（熱檔）。** fork 有播放清單與多檔區段，比上游更容易碰到。`skipTime` 更新時間那條 fork 已自己修（`video.tsx:1005`），不用動 |
