@@ -574,6 +574,11 @@ namespace Segra.Backend.Recorder
                 // Same switch on the OBS 30 jim_nvenc encoder, still used when an older OBS is selected
                 videoEncoderSettings.Set("psycho_aq", false);
             }
+            else if (encoderId.Contains("qsv", StringComparison.OrdinalIgnoreCase) && (eff.RateControl is "CBR" or "VBR"))
+            {
+                // Look-ahead adds GPU work and has failed to start on some Intel GPUs; "ultra-low" is the only QSV latency that turns it off
+                videoEncoderSettings.Set("latency", "ultra-low");
+            }
         }
 
         /// <summary>Adds mic, desktop and voice-chat audio, reusing the other slot's sources when it already has them.</summary>
