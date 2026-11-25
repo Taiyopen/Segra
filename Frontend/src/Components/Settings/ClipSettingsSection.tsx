@@ -470,7 +470,12 @@ export default function ClipSettingsSection({
                         : !codec.isHardwareEncoder,
                     )
                     .sort((a, b) => {
-                      const priorityOrder = ['jim_nvenc', 'h264_texture_amf', 'obs_x264'];
+                      const priorityOrder = [
+                        'obs_nvenc_h264_tex',
+                        'jim_nvenc',
+                        'h264_texture_amf',
+                        'obs_x264',
+                      ];
                       const aIndex = priorityOrder.indexOf(a.internalEncoderId);
                       const bIndex = priorityOrder.indexOf(b.internalEncoderId);
                       if (aIndex !== -1 && bIndex !== -1) return aIndex - bIndex;

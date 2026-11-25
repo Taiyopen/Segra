@@ -3148,6 +3148,10 @@ namespace Segra.Backend.Recorder
             new(StringComparer.OrdinalIgnoreCase)
             {
                 // ???? NVIDIA NVENC ????????????????????????????????????????????????????????????????????????
+                ["obs_nvenc_h264_tex"] = "NVIDIA NVENC H.264",
+                ["obs_nvenc_hevc_tex"] = "NVIDIA NVENC H.265",
+                ["obs_nvenc_av1_tex"] = "NVIDIA NVENC AV1",
+                // OBS 30 has only these ids; on OBS 31+ they are deprecated aliases and skipped below
                 ["jim_nvenc"] = "NVIDIA NVENC H.264",
                 ["jim_hevc_nvenc"] = "NVIDIA NVENC H.265",
                 ["jim_av1_nvenc"] = "NVIDIA NVENC AV1",
@@ -3184,9 +3188,19 @@ namespace Segra.Backend.Recorder
 
             foreach (var encoderId in encoderTypes)
             {
+                encoderInfoById.TryGetValue(encoderId, out var info);
+
+                // Deprecated ids are aliases that libobs reroutes to a current encoder
+                if (info?.IsDeprecated == true)
+                {
+                    Log.Information($"{idx} - {encoderId} | deprecated alias, skipped");
+                    idx++;
+                    continue;
+                }
+
                 EncoderFriendlyNames.TryGetValue(encoderId, out var name);
                 string friendlyName = name ?? encoderId;
-                bool isHardware = encoderInfoById.TryGetValue(encoderId, out var info) && info.IsHardware;
+                bool isHardware = info?.IsHardware == true;
 
                 Log.Information($"{idx} - {friendlyName} | {encoderId} | {(isHardware ? "Hardware" : "Software")}");
                 if (name != null)
@@ -3201,6 +3215,40 @@ namespace Segra.Backend.Recorder
             if (Settings.Instance.Codec == null)
             {
                 Settings.Instance.Codec = SelectDefaultCodec(Settings.Instance.Encoder, AppState.Instance.Codecs);
+            }
+
+            _ = EnsureCodecAvailableAsync();
+        }
+
+        /// <summary>
+        /// Switches to a default codec when the saved one isn't offered by this OBS, e.g. the
+        /// NVENC id migration ran but an OBS 30 bundle (jim_nvenc only) is selected, or the GPU changed.
+        /// </summary>
+        private static async Task EnsureCodecAvailableAsync()
+        {
+            // A pending migration can still rename the saved codec id
+            await MigrationService.WaitForMigrationsAsync();
+
+            var codec = Settings.Instance.Codec;
+            if (codec == null || AppState.Instance.Codecs.Any(c => c.InternalEncoderId.Equals(codec.InternalEncoderId, StringComparison.OrdinalIgnoreCase)))
+                return;
+
+            var fallback = SelectDefaultCodec(Settings.Instance.Encoder, AppState.Instance.Codecs);
+            if (fallback == null)
+                return;
+
+            Settings.Instance.Codec = fallback;
+            Log.Information($"Codec '{codec.FriendlyName}' ({codec.InternalEncoderId}) is no longer available, switched to '{fallback.FriendlyName}' ({fallback.InternalEncoderId})");
+            SettingsService.SaveSettings();
+            _ = MessageService.SendSettingsToFrontend("Codec fallback");
+
+            // Same encoder under its new id: nothing the user needs to know
+            if (codec.FriendlyName != fallback.FriendlyName)
+            {
+                _ = Task.Run(() => MessageService.ShowModal(
+                    "編碼格式已更換",
+                    $"這台電腦已經沒有 {codec.FriendlyName}（可能換了顯示卡或 OBS 版本），Segra 會改用 {fallback.FriendlyName}。可以到設定裡改。",
+                    "warning"));
             }
         }
 
@@ -3233,8 +3281,13 @@ namespace Segra.Backend.Recorder
             }
             else if (encoderType == "gpu")
             {
-                // Prefer NVIDIA NVENC (jim_nvenc)
+                // Prefer NVIDIA NVENC H.264 (jim_nvenc on OBS 30)
                 selectedCodec = availableCodecs.FirstOrDefault(
+                    c => c.InternalEncoderId.Equals(
+                        "obs_nvenc_h264_tex",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                ) ?? availableCodecs.FirstOrDefault(
                     c => c.InternalEncoderId.Equals(
                         "jim_nvenc",
                         StringComparison.OrdinalIgnoreCase

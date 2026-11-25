@@ -147,8 +147,47 @@ internal static class MigrationService
             new("0009_rename_clip_clear_selections_setting", Apply_0009_RenameClipClearSelectionsSetting),
             new("0010_rename_titled_content_files", Apply_0010_RenameTitledContentFiles),
             new("0011_whitelist_blacklist_to_games", Apply_0011_WhitelistBlacklistToGames),
-            new("0012_backfill_custom_game_icons", Apply_0012_BackfillCustomGameIcons)
+            new("0012_backfill_custom_game_icons", Apply_0012_BackfillCustomGameIcons),
+            // 0013–0020 are upstream migrations the fork hasn't ported; ids below match upstream's
+            new("0021_non_deprecated_nvenc_ids", Apply_0021_NonDeprecatedNvencIds)
         ];
+    }
+
+    // Migration 0021: The jim_* NVENC ids are deprecated aliases of the obs_nvenc_*_tex encoders, which Segra now uses.
+    private static void Apply_0021_NonDeprecatedNvencIds()
+    {
+        try
+        {
+            var settings = Settings.Instance;
+            bool changed = MigrateNvencId(settings.Codec);
+            foreach (var game in settings.Games)
+                changed |= MigrateNvencId(game.QualityOverride?.Codec);
+
+            if (!changed) return;
+
+            SettingsService.SaveSettings();
+            _ = MessageService.SendSettingsToFrontend("Migrated deprecated NVENC encoder ids");
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to migrate deprecated NVENC encoder ids");
+        }
+    }
+
+    private static bool MigrateNvencId(Codec? codec)
+    {
+        string? newId = codec?.InternalEncoderId switch
+        {
+            "jim_nvenc" => "obs_nvenc_h264_tex",
+            "jim_hevc_nvenc" => "obs_nvenc_hevc_tex",
+            "jim_av1_nvenc" => "obs_nvenc_av1_tex",
+            _ => null
+        };
+        if (newId == null) return false;
+
+        Log.Information($"Codec id changed from '{codec!.InternalEncoderId}' to '{newId}' (deprecated NVENC id)");
+        codec.InternalEncoderId = newId;
+        return true;
     }
 
     // Migration 0012: Backfill exe icons for custom games that have no icon yet (e.g. games migrated

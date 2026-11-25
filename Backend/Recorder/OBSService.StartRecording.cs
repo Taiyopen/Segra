@@ -250,7 +250,7 @@ namespace Segra.Backend.Recorder
                 Log.Information($"Using encoder: {encoderId}{(_isHdrRecording && slot == 0 && !anotherSlotActive ? " (HDR)" : "")}");
 
                 using var videoEncoderSettings = new ObsKit.NET.Core.Settings();
-                ConfigureVideoEncoderSettings(videoEncoderSettings, encoderId, eff);
+                ConfigureVideoEncoderSettings(videoEncoderSettings, encoderId, eff, hdr: hdrEncoderId != null);
                 pl.VideoEncoder = new VideoEncoder(encoderId, ObsName(slot, "Segra Recorder"), videoEncoderSettings);
 
                 AddAudioSources(slot, pl, eff);
@@ -500,7 +500,7 @@ namespace Segra.Backend.Recorder
             return true;
         }
 
-        private static void ConfigureVideoEncoderSettings(ObsKit.NET.Core.Settings videoEncoderSettings, string encoderId, EffectiveRecordingSettings eff)
+        private static void ConfigureVideoEncoderSettings(ObsKit.NET.Core.Settings videoEncoderSettings, string encoderId, EffectiveRecordingSettings eff, bool hdr = false)
         {
             videoEncoderSettings.Set("keyint_sec", 1);
 
@@ -510,8 +510,11 @@ namespace Segra.Backend.Recorder
                 return;
             }
 
-            videoEncoderSettings.Set("preset", "Quality");
-            videoEncoderSettings.Set("profile", "high");
+            // Only AMF has a preset by this name, the other encoders keep their default preset
+            if (encoderId.Contains("amf", StringComparison.OrdinalIgnoreCase))
+                videoEncoderSettings.Set("preset", "Quality");
+            // HEVC needs the Main 10 profile for 10-bit HDR; AV1 derives bit depth from the P010 input.
+            videoEncoderSettings.Set("profile", hdr && EncoderInfo.Get(encoderId)?.Codec == "hevc" ? "main10" : "high");
             videoEncoderSettings.Set("use_bufsize", true);
             videoEncoderSettings.Set("rate_control", eff.RateControl);
 
@@ -562,10 +565,13 @@ namespace Segra.Backend.Recorder
 
             ApplyNvencBFrameLimit(videoEncoderSettings, encoderId);
 
-            // Two-pass and psycho visual tuning run on CUDA, which a GPU-bound game starves until the encoder falls behind
             if (encoderId.Contains("nvenc", StringComparison.OrdinalIgnoreCase))
             {
+                // Two-pass, adaptive quantization and look-ahead add GPU work that a GPU-bound game starves until the encoder falls behind
                 videoEncoderSettings.Set("multipass", "disabled");
+                videoEncoderSettings.Set("adaptive_quantization", false);
+                videoEncoderSettings.Set("lookahead", false);
+                // Same switch on the OBS 30 jim_nvenc encoder, still used when an older OBS is selected
                 videoEncoderSettings.Set("psycho_aq", false);
             }
         }
