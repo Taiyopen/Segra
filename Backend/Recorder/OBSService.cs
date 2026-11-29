@@ -2594,10 +2594,17 @@ namespace Segra.Backend.Recorder
                 }
             }
 
+            // Dispose these first, while the scene is still alive, so their SceneItem.Remove() can run
+            DisposeDisplaySource(slot);
+            DisposeGameCaptureSource(slot);
+
             if (pl.MainScene != null)
             {
                 try
                 {
+                    // Remove() is required, not just Dispose(): the main canvas holds its own reference to the
+                    // scene, so without it the scene and every audio source in it stay alive and keep capturing
+                    pl.MainScene.Remove();
                     pl.MainScene.Dispose();
                     Log.Information("Scene disposed");
                 }
@@ -2611,9 +2618,6 @@ namespace Segra.Backend.Recorder
             pl.GameCaptureItem = null;
             pl.ColorCheckItem = null;
             pl.DisplayItem = null;
-
-            DisposeDisplaySource(slot);
-            DisposeGameCaptureSource(slot);
 
             lock (_sharedAudioLock)
             {
